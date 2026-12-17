@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Audrey繪本學堂｜5～6歲每日注音與數學有聲繪本</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Top Header Bar -->
+  <header class="top-bar">
+    <div class="brand-wrap">
+      <div class="brand" id="homeBtn" role="button" tabindex="0" title="回到 Audrey繪本學堂書架">
+        <span class="brand-icon">🏰</span>
+        <span class="brand-title">Audrey繪本學堂</span>
+      </div>
+      <button class="pill-btn back-shelf-btn hidden" id="backToShelfBtn" type="button" title="回到書架選其他繪本">
+        📚 回書架
+      </button>
+    </div>
+
+    <div class="top-controls">
+      <div class="star-pill" id="starCounter" title="收集到的星星">
+        <span class="star-icon">⭐</span>
+        <span id="starCountNum">0</span>
+        <span class="star-total" id="starTotalWrap">/ <span id="starTotalNum">12</span></span>
+      </div>
+
+      <button class="pill-btn" id="toggleZhuyinBtn" type="button" title="開關注音顯示">
+        ㄅㄆㄇ：開
+      </button>
+
+      <button class="pill-btn" id="settingsToggleBtn" type="button" title="家長語音設定">
+        ⚙️ 語音設定
+      </button>
+    </div>
+  </header>
+
+  <!-- Parent Settings Drawer -->
+  <div class="settings-drawer hidden" id="settingsDrawer">
+    <div class="settings-inner">
+      <div class="setting-group">
+        <label for="voiceSelect">🗣️ 朗讀語音（推薦台灣自然女聲）：</label>
+        <select id="voiceSelect"></select>
+      </div>
+      <div class="setting-group">
+        <label for="rateRange">🐢 朗讀速度：<span id="rateLabel">0.85x（適合 5～6 歲）</span></label>
+        <input id="rateRange" type="range" min="0.6" max="1.15" step="0.05" value="0.85" />
+      </div>
+      <div class="setting-actions">
+        <button class="mini-btn" id="testVoiceBtn" type="button">🔊 試聽聲音</button>
+        <button class="mini-btn secondary" id="closeSettingsBtn" type="button">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Stage -->
+  <main class="stage" id="stage">
+    <!-- Loading State -->
+    <section class="screen loading-screen" id="loadingScreen">
+      <div class="loading-card">
+        <div class="loading-emoji">✨📖✨</div>
+        <p class="loading-text">正在打開 Audrey繪本學堂的書架…</p>
+      </div>
+    </section>
+
+    <!-- Home / Bookshelf Screen -->
+    <section class="screen home-screen hidden" id="homeScreen">
+      <div class="hero-banner">
+        <div class="hero-text">
+          <div class="hero-pill">🌸 每日中午 12:00 自動更新注音＋數學新繪本</div>
+          <h1 class="hero-title">哈囉 Audrey！今天想先上哪一堂課呢？</h1>
+          <p class="hero-sub">跟著溫柔的老師念注音故事、玩生活數學小挑戰，每天收集閃亮亮的星星獎章！</p>
+        </div>
+        <div class="hero-stats">
+          <div class="hero-stat-card">
+            <div class="hero-stat-num" id="totalStarsStat">0</div>
+            <div class="hero-stat-label">累積星星 ⭐</div>
+          </div>
+          <div class="hero-stat-card">
+            <div class="hero-stat-num" id="completedLessonsStat">0</div>
+            <div class="hero-stat-label">完成繪本 🏆</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Today's Featured Dual Lessons -->
+      <div class="section-block">
+        <div class="section-heading">
+          <h2>✨ 今日最新雙課程</h2>
+          <span class="section-date" id="latestDateBadge"></span>
+        </div>
+        <div class="today-grid" id="todayGrid"></div>
+      </div>
+
+      <!-- Full Bookshelf with Subject Tabs -->
+      <div class="section-block">
+        <div class="shelf-header">
+          <h2>📚 繪本書架</h2>
+          <div class="subject-tabs" id="subjectTabs">
+            <button type="button" class="tab-btn active" data-filter="all">🌟 全部課程</button>
+            <button type="button" class="tab-btn" data-filter="zhuyin">📖 ㄅㄆㄇ注音館</button>
+            <button type="button" class="tab-btn" data-filter="math">🔢 趣味數學館</button>
+          </div>
+        </div>
+        <div class="shelf-grid" id="shelfGrid"></div>
+      </div>
+    </section>
+
+    <!-- Cover Screen -->
+    <section class="screen cover-screen hidden" id="coverScreen">
+      <div class="cover-card">
+        <div class="cover-image-wrap">
+          <img src="" alt="繪本封面插圖" class="cover-img" id="coverImg" />
+          <div class="cover-badge" id="coverBadge">✨ 繪本課程</div>
+        </div>
+        <div class="cover-content">
+          <p class="cover-subtitle" id="coverSubtitle"></p>
+          <h1 class="cover-title" id="coverTitle"></h1>
+          <p class="cover-desc" id="coverDesc"></p>
+          <div class="cover-features" id="coverFeatures"></div>
+          <div class="cover-actions">
+            <button class="big-cta-btn" id="startStoryBtn" type="button">
+              <span>▶ 開始上課！</span>
+            </button>
+            <button class="nav-btn prev-btn" id="coverBackBtn" type="button">
+              ⬅️ 回書架
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Story Screen -->
+    <section class="screen story-screen hidden" id="storyScreen">
+      <!-- Page Progress Dots -->
+      <div class="progress-bar" id="progressBar"></div>
+
+      <div class="book-spread">
+        <!-- Left: Illustration -->
+        <div class="book-left">
+          <div class="illustration-frame">
+            <img id="pageImage" src="" alt="繪本插圖" />
+            <div class="page-tag" id="pageTag">第 1 頁</div>
+          </div>
+          <div class="story-helper-bar">
+            <button class="read-page-btn" id="readWholePageBtn" type="button">
+              🔊 老師念整頁給我聽
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Sentences + Interactive Mini-Game -->
+        <div class="book-right">
+          <div class="sentences-list" id="sentencesList"></div>
+
+          <!-- Interactive Mini-Game Card -->
+          <div class="game-card" id="gameCard">
+            <div class="game-header">
+              <span class="game-badge" id="gameBadge">🎮 小任務</span>
+              <button class="game-speak-btn" id="gameSpeakBtn" type="button" title="再聽一次題目">
+                🔊 聽題目
+              </button>
+            </div>
+            <p class="game-prompt" id="gamePrompt"></p>
+            <div class="game-visuals" id="gameVisuals"></div>
+            <div class="game-options" id="gameOptions"></div>
+            <div class="game-feedback hidden" id="gameFeedback"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Navigation -->
+      <div class="book-nav">
+        <button class="nav-btn prev-btn" id="prevPageBtn" type="button">
+          ⬅️ 上一頁
+        </button>
+        <div class="nav-hint" id="navHint">點 🔊 聽老師念，點國字可以單字發音，再點 🎤 換你念喔！</div>
+        <button class="nav-btn next-btn" id="nextPageBtn" type="button">
+          下一頁 ➡️
+        </button>
+      </div>
+    </section>
+
+    <!-- Celebration Screen -->
+    <section class="screen finale-screen hidden" id="finaleScreen">
+      <div class="finale-card">
+        <div class="trophy-burst">🏆</div>
+        <h2 class="finale-title" id="finaleTitle">太棒了！Audrey 完成課程囉！</h2>
+        <p class="finale-subtitle" id="finaleSubtitle">送你一枚閃亮亮的貼紙獎章！</p>
+
+        <div class="medal-box">
+          <img src="" alt="慶祝獎章插圖" class="medal-img" id="medalImg" />
+          <div class="medal-ribbon" id="medalRibbon">✨ 故事小達人 ✨</div>
+        </div>
+
+        <div class="finale-stats">
+          <div class="stat-box">
+            <div class="stat-num" id="finaleStars">0</div>
+            <div class="stat-label">本課星星 ⭐</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="finaleRecs">0</div>
+            <div class="stat-label">跟讀錄音 🎤</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="finaleGames">0 / 4</div>
+            <div class="stat-label">完成小任務 🎮</div>
+          </div>
+        </div>
+
+        <div class="parent-summary" id="parentSummary"></div>
+
+        <div class="finale-actions">
+          <button class="big-cta-btn hidden" id="nextPairedLessonBtn" type="button">
+            ✨ 接著上今日另一堂課！
+          </button>
+          <button class="nav-btn next-btn" id="replayAllRecsBtn" type="button">
+            🎧 聽我的跟讀錄音
+          </button>
+          <button class="nav-btn prev-btn" id="restartBtn" type="button">
+            🔄 再玩一次
+          </button>
+          <button class="nav-btn prev-btn" id="finaleHomeBtn" type="button">
+            📚 回到書架
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Confetti / Star Celebration Layer -->
+  <canvas id="confettiCanvas" class="confetti-canvas"></canvas>
+
+  <!-- Toast Banner -->
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1355 @@
+// Audrey繪本學堂 — 5～6 歲每日注音與數學有聲繪本主程式
+// Data-driven SPA: loads lessons/manifest.json and per-lesson JSON dynamically.
+
+const STORAGE_KEY = "audrey_storybook_academy_progress_v1";
+
+const DEFAULT_PRAISE_LINES = [
+  "哇！念得太棒了！給你一顆大星星！",
+  "好聽極了！你好棒喔！",
+  "Audrey 你超厲害的！念得又清楚又好聽！",
+  "太棒了！閃亮亮的小星星送給你！",
+];
+
+const COUNT_WORDS = [
+  "一", "二", "三", "四", "五", "六", "七", "八", "九", "十",
+  "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十",
+];
+
+// Global App State
+const state = {
+  manifest: null,
+  activeFilter: "all",
+  currentScreen: "loading",
+  currentLesson: null,
+  currentPage: 0,
+  showZhuyin: true,
+  rate: 0.85,
+  selectedVoiceURI: "",
+  voices: [],
+  // Per-lesson session state
+  sentenceStars: {},
+  recordings: {},
+  gameStars: {},
+  // Persistent progress: { [lessonId]: { stars, totalStars, completed, lastPlayed } }
+  savedProgress: loadSavedProgress(),
+  // Audio / recording handles
+  activeRecordingId: null,
+  mediaRecorder: null,
+  mediaStream: null,
+  audioCtx: null,
+  analyserRAF: null,
+  recognition: null,
+  autoStopTimer: null,
+  highlightTimers: [],
+  currentAudioEl: null,
+  sfxCtx: null,
+};
+
+// DOM Elements
+const els = {
+  loadingScreen: document.getElementById("loadingScreen"),
+  homeScreen: document.getElementById("homeScreen"),
+  coverScreen: document.getElementById("coverScreen"),
+  storyScreen: document.getElementById("storyScreen"),
+  finaleScreen: document.getElementById("finaleScreen"),
+
+  homeBtn: document.getElementById("homeBtn"),
+  backToShelfBtn: document.getElementById("backToShelfBtn"),
+  starCounter: document.getElementById("starCounter"),
+  starCountNum: document.getElementById("starCountNum"),
+  starTotalWrap: document.getElementById("starTotalWrap"),
+  starTotalNum: document.getElementById("starTotalNum"),
+  toggleZhuyinBtn: document.getElementById("toggleZhuyinBtn"),
+  settingsToggleBtn: document.getElementById("settingsToggleBtn"),
+  settingsDrawer: document.getElementById("settingsDrawer"),
+  voiceSelect: document.getElementById("voiceSelect"),
+  rateRange: document.getElementById("rateRange"),
+  rateLabel: document.getElementById("rateLabel"),
+  testVoiceBtn: document.getElementById("testVoiceBtn"),
+  closeSettingsBtn: document.getElementById("closeSettingsBtn"),
+
+  // Home elements
+  totalStarsStat: document.getElementById("totalStarsStat"),
+  completedLessonsStat: document.getElementById("completedLessonsStat"),
+  latestDateBadge: document.getElementById("latestDateBadge"),
+  todayGrid: document.getElementById("todayGrid"),
+  subjectTabs: document.getElementById("subjectTabs"),
+  shelfGrid: document.getElementById("shelfGrid"),
+
+  // Cover elements
+  coverImg: document.getElementById("coverImg"),
+  coverBadge: document.getElementById("coverBadge"),
+  coverSubtitle: document.getElementById("coverSubtitle"),
+  coverTitle: document.getElementById("coverTitle"),
+  coverDesc: document.getElementById("coverDesc"),
+  coverFeatures: document.getElementById("coverFeatures"),
+  startStoryBtn: document.getElementById("startStoryBtn"),
+  coverBackBtn: document.getElementById("coverBackBtn"),
+
+  // Story elements
+  progressBar: document.getElementById("progressBar"),
+  pageImage: document.getElementById("pageImage"),
+  pageTag: document.getElementById("pageTag"),
+  readWholePageBtn: document.getElementById("readWholePageBtn"),
+  sentencesList: document.getElementById("sentencesList"),
+  gameBadge: document.getElementById("gameBadge"),
+  gameSpeakBtn: document.getElementById("gameSpeakBtn"),
+  gamePrompt: document.getElementById("gamePrompt"),
+  gameVisuals: document.getElementById("gameVisuals"),
+  gameOptions: document.getElementById("gameOptions"),
+  gameFeedback: document.getElementById("gameFeedback"),
+  prevPageBtn: document.getElementById("prevPageBtn"),
+  nextPageBtn: document.getElementById("nextPageBtn"),
+
+  // Finale elements
+  finaleTitle: document.getElementById("finaleTitle"),
+  finaleSubtitle: document.getElementById("finaleSubtitle"),
+  medalImg: document.getElementById("medalImg"),
+  medalRibbon: document.getElementById("medalRibbon"),
+  finaleStars: document.getElementById("finaleStars"),
+  finaleRecs: document.getElementById("finaleRecs"),
+  finaleGames: document.getElementById("finaleGames"),
+  parentSummary: document.getElementById("parentSummary"),
+  nextPairedLessonBtn: document.getElementById("nextPairedLessonBtn"),
+  replayAllRecsBtn: document.getElementById("replayAllRecsBtn"),
+  restartBtn: document.getElementById("restartBtn"),
+  finaleHomeBtn: document.getElementById("finaleHomeBtn"),
+
+  toast: document.getElementById("toast"),
+  confettiCanvas: document.getElementById("confettiCanvas"),
+};
+
+/* ========================
+   Persistent Progress
+   ======================== */
+function loadSavedProgress() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function persistCurrentLessonProgress(markCompleted = false) {
+  if (!state.currentLesson) return;
+  const lessonId = state.currentLesson.id;
+  const total = getLessonTotalStars(state.currentLesson);
+  const earned = getLessonEarnedStars();
+  const prev = state.savedProgress[lessonId] || { stars: 0, totalStars: total, completed: false };
+  state.savedProgress[lessonId] = {
+    stars: Math.max(prev.stars || 0, earned),
+    totalStars: total,
+    completed: prev.completed || markCompleted || earned >= total,
+    lastPlayed: new Date().toISOString(),
+  };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.savedProgress));
+  } catch (_) {}
+}
+
+function getCumulativeStars() {
+  return Object.values(state.savedProgress).reduce((sum, item) => sum + (item.stars || 0), 0);
+}
+
+function getCompletedLessonCount() {
+  return Object.values(state.savedProgress).filter((item) => item.completed).length;
+}
+
+function getLessonTotalStars(lesson) {
+  if (!lesson || !lesson.pages) return 0;
+  return lesson.pages.reduce((acc, p) => acc + p.sentences.length + 1, 0);
+}
+
+function getLessonEarnedStars() {
+  return Object.keys(state.sentenceStars).length + Object.keys(state.gameStars).length;
+}
+
+/* ========================
+   Web Audio Sound Effects
+   ======================== */
+function getSoundCtx() {
+  if (!state.sfxCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextClass) state.sfxCtx = new AudioContextClass();
+  }
+  if (state.sfxCtx && state.sfxCtx.state === "suspended") {
+    state.sfxCtx.resume();
+  }
+  return state.sfxCtx;
+}
+
+function playTone(freq, duration = 0.14, delay = 0, type = "sine", gainVal = 0.14) {
+  const ctx = getSoundCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+function playPopSfx(step = 0) {
+  const scale = [523.25, 587.33, 659.25, 783.99, 880.0];
+  playTone(scale[step % scale.length], 0.14, 0, "triangle", 0.16);
+}
+
+function playSuccessSfx() {
+  playTone(523.25, 0.14, 0.0, "triangle", 0.16);
+  playTone(659.25, 0.14, 0.1, "triangle", 0.16);
+  playTone(783.99, 0.18, 0.2, "triangle", 0.18);
+  playTone(1046.5, 0.35, 0.32, "sine", 0.18);
+}
+
+function playTryAgainSfx() {
+  playTone(349.23, 0.15, 0, "sine", 0.12);
+  playTone(311.13, 0.2, 0.12, "sine", 0.12);
+}
+
+function playFanfareSfx() {
+  const notes = [
+    [523.25, 0.12, 0],
+    [659.25, 0.12, 0.12],
+    [783.99, 0.12, 0.24],
+    [1046.5, 0.22, 0.36],
+    [783.99, 0.12, 0.58],
+    [1046.5, 0.48, 0.7],
+  ];
+  notes.forEach(([f, d, t]) => playTone(f, d, t, "triangle", 0.18));
+}
+
+/* ========================
+   Confetti Animation
+   ======================== */
+const confettiParticles = [];
+let confettiRunning = false;
+
+function launchConfetti(count = 55) {
+  const canvas = els.confettiCanvas;
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const colors = ["#ff7f5c", "#ffd15c", "#5cc4b0", "#ff6b93", "#6cb8ff", "#c58bff"];
+  for (let i = 0; i < count; i++) {
+    confettiParticles.push({
+      x: canvas.width * (0.2 + Math.random() * 0.6),
+      y: canvas.height * 0.35,
+      vx: (Math.random() - 0.5) * 14,
+      vy: -Math.random() * 12 - 4,
+      size: 7 + Math.random() * 7,
+      color: colors[i % colors.length],
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.25,
+      life: 1,
+    });
+  }
+  if (!confettiRunning) {
+    confettiRunning = true;
+    requestAnimationFrame(tickConfetti);
+  }
+}
+
+function tickConfetti() {
+  const canvas = els.confettiCanvas;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  for (let i = confettiParticles.length - 1; i >= 0; i--) {
+    const p = confettiParticles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.36;
+    p.rot += p.vrot;
+    p.life -= 0.014;
+    if (p.life <= 0 || p.y > canvas.height + 30) {
+      confettiParticles.splice(i, 1);
+      continue;
+    }
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.rot);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+    ctx.restore();
+  }
+
+  if (confettiParticles.length > 0) {
+    requestAnimationFrame(tickConfetti);
+  } else {
+    confettiRunning = false;
+  }
+}
+
+/* ========================
+   Toast Helper
+   ======================== */
+let toastTimer = null;
+function showToast(msg, ms = 2800) {
+  els.toast.textContent = msg;
+  els.toast.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => els.toast.classList.add("hidden"), ms);
+}
+
+/* ========================
+   Speech Synthesis (zh-TW)
+   ======================== */
+function scoreVoice(v) {
+  const name = (v.name || "").toLowerCase();
+  const lang = (v.lang || "").toLowerCase();
+  let score = 0;
+  if (lang === "zh-tw" || lang === "zh_tw") score += 100;
+  else if (lang.startsWith("zh")) score += 40;
+  if (name.includes("hsiaochen") || name.includes("曉臻")) score += 60;
+  if (name.includes("hsiaoyu") || name.includes("曉雨")) score += 55;
+  if (name.includes("meijia") || name.includes("美佳")) score += 55;
+  if (name.includes("natural") || name.includes("online") || name.includes("enhanced")) score += 35;
+  if (name.includes("google") && lang.includes("tw")) score += 45;
+  if (name.includes("yating") || name.includes("hanhan")) score += 30;
+  return score;
+}
+
+function loadVoices() {
+  if (!("speechSynthesis" in window)) return;
+  const all = window.speechSynthesis.getVoices();
+  if (!all.length) return;
+
+  const zhVoices = all
+    .filter((v) => (v.lang || "").toLowerCase().startsWith("zh"))
+    .sort((a, b) => scoreVoice(b) - scoreVoice(a));
+
+  state.voices = zhVoices.length ? zhVoices : all;
+  els.voiceSelect.innerHTML = "";
+  state.voices.forEach((v) => {
+    const opt = document.createElement("option");
+    opt.value = v.voiceURI;
+    opt.textContent = `${v.name} (${v.lang})`;
+    els.voiceSelect.appendChild(opt);
+  });
+
+  if (!state.selectedVoiceURI && state.voices.length) {
+    state.selectedVoiceURI = state.voices[0].voiceURI;
+  }
+  els.voiceSelect.value = state.selectedVoiceURI;
+}
+
+if ("speechSynthesis" in window) {
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+function stopSpeaking() {
+  clearHighlightTimers();
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+  document.querySelectorAll(".sentence-card.speaking").forEach((el) => el.classList.remove("speaking"));
+  document.querySelectorAll(".zy-unit.highlight").forEach((el) => el.classList.remove("highlight"));
+}
+
+function clearHighlightTimers() {
+  state.highlightTimers.forEach((id) => clearTimeout(id));
+  state.highlightTimers = [];
+}
+
+function speakText(text, { onStart, onEnd, rateOverride } = {}) {
+  if (!("speechSynthesis" in window)) {
+    showToast("這個瀏覽器不支援語音朗讀喔！");
+    if (onEnd) onEnd();
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = "zh-TW";
+  utter.rate = rateOverride || state.rate;
+  utter.pitch = 1.08;
+
+  const voice = state.voices.find((v) => v.voiceURI === state.selectedVoiceURI);
+  if (voice) utter.voice = voice;
+
+  if (onStart) utter.onstart = onStart;
+  if (onEnd) {
+    utter.onend = onEnd;
+    utter.onerror = onEnd;
+  }
+  window.speechSynthesis.speak(utter);
+}
+
+/* ========================
+   Taiwan Bopomofo Renderer
+   ======================== */
+function parseZhuyin(z) {
+  if (!z) return null;
+  let neutral = false;
+  let tone = "";
+  let body = z;
+  if (body.startsWith("˙")) {
+    neutral = true;
+    body = body.slice(1);
+  }
+  const last = body[body.length - 1];
+  if (last === "ˊ" || last === "ˇ" || last === "ˋ") {
+    tone = last;
+    body = body.slice(0, -1);
+  }
+  return { neutral, symbols: body.split(""), tone };
+}
+
+function buildZhuyinEl(item, idx) {
+  if (!item.z) {
+    const p = document.createElement("span");
+    p.className = "zy-punct";
+    p.textContent = item.c;
+    return p;
+  }
+  const unit = document.createElement("span");
+  unit.className = "zy-unit";
+  unit.dataset.charIndex = String(idx);
+
+  const ch = document.createElement("span");
+  ch.className = "zy-char";
+  ch.textContent = item.c;
+  unit.appendChild(ch);
+
+  const parsed = parseZhuyin(item.z);
+  const bpmf = document.createElement("span");
+  bpmf.className = "zy-bpmf";
+
+  const stack = document.createElement("span");
+  stack.className = "zy-stack";
+  if (parsed.neutral) {
+    const n = document.createElement("span");
+    n.className = "zy-neutral";
+    n.textContent = "˙";
+    stack.appendChild(n);
+  }
+  parsed.symbols.forEach((sym) => {
+    const s = document.createElement("span");
+    s.textContent = sym;
+    stack.appendChild(s);
+  });
+  bpmf.appendChild(stack);
+
+  if (parsed.tone) {
+    const t = document.createElement("span");
+    t.className = "zy-tone";
+    t.textContent = parsed.tone;
+    bpmf.appendChild(t);
+  }
+
+  unit.appendChild(bpmf);
+
+  unit.addEventListener("click", () => {
+    playPopSfx(idx);
+    unit.classList.add("highlight");
+    speakText(item.c, {
+      rateOverride: 0.78,
+      onEnd: () => unit.classList.remove("highlight"),
+    });
+  });
+
+  return unit;
+}
+
+/* ========================
+   Stars & Header Updates
+   ======================== */
+function updateHeaderStars(animate = false) {
+  if (state.currentScreen === "home" || !state.currentLesson) {
+    els.starCountNum.textContent = String(getCumulativeStars());
+    els.starTotalWrap.classList.add("hidden");
+  } else {
+    els.starCountNum.textContent = String(getLessonEarnedStars());
+    els.starTotalNum.textContent = String(getLessonTotalStars(state.currentLesson));
+    els.starTotalWrap.classList.remove("hidden");
+  }
+  if (animate) {
+    els.starCounter.classList.remove("pop");
+    void els.starCounter.offsetWidth;
+    els.starCounter.classList.add("pop");
+    setTimeout(() => els.starCounter.classList.remove("pop"), 300);
+  }
+}
+
+function awardSentenceStar(sentenceId) {
+  const isNew = !state.sentenceStars[sentenceId];
+  state.sentenceStars[sentenceId] = true;
+  persistCurrentLessonProgress(false);
+  updateHeaderStars(isNew);
+  renderProgressBar();
+}
+
+function awardGameStar(pageId) {
+  const isNew = !state.gameStars[pageId];
+  state.gameStars[pageId] = true;
+  persistCurrentLessonProgress(false);
+  updateHeaderStars(isNew);
+  renderProgressBar();
+}
+
+function getPraiseLine() {
+  const lines = (state.currentLesson && state.currentLesson.praiseLines && state.currentLesson.praiseLines.length)
+    ? state.currentLesson.praiseLines
+    : DEFAULT_PRAISE_LINES;
+  return lines[Math.floor(Math.random() * lines.length)];
+}
+
+/* ========================
+   Karaoke Sentence Reading
+   ======================== */
+function readSentenceWithHighlight(sentence, cardEl, onFinish) {
+  stopSpeaking();
+  cardEl.classList.add("speaking");
+
+  const units = Array.from(cardEl.querySelectorAll(".zy-unit"));
+  const msPerChar = Math.round(330 / state.rate);
+
+  const scheduleHighlight = () => {
+    clearHighlightTimers();
+    units.forEach((u, i) => {
+      const tid = setTimeout(() => {
+        units.forEach((x) => x.classList.remove("highlight"));
+        u.classList.add("highlight");
+      }, i * msPerChar);
+      state.highlightTimers.push(tid);
+    });
+  };
+
+  speakText(sentence.text, {
+    onStart: scheduleHighlight,
+    onEnd: () => {
+      clearHighlightTimers();
+      cardEl.classList.remove("speaking");
+      units.forEach((x) => x.classList.remove("highlight"));
+      if (onFinish) onFinish();
+    },
+  });
+}
+
+/* ========================
+   Microphone Recording
+   ======================== */
+async function toggleRecording(sentence, cardEl) {
+  if (state.activeRecordingId === sentence.id) {
+    stopRecording(true);
+    return;
+  }
+  if (state.activeRecordingId) {
+    stopRecording(false);
+  }
+
+  stopSpeaking();
+  if (state.currentAudioEl) {
+    state.currentAudioEl.pause();
+  }
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast("目前連線環境無法開麥克風（可直接點「念得超棒 ⭐」拿星星，或用 GitHub Pages 網址上課喔！）", 4000);
+    return;
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    state.mediaStream = stream;
+    state.activeRecordingId = sentence.id;
+
+    const chunks = [];
+    const recorder = new MediaRecorder(stream);
+    state.mediaRecorder = recorder;
+
+    let liveTranscript = "";
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+      try {
+        const rec = new SpeechRec();
+        rec.lang = "zh-TW";
+        rec.interimResults = true;
+        rec.continuous = true;
+        rec.onresult = (ev) => {
+          let txt = "";
+          for (let i = 0; i < ev.results.length; i++) {
+            txt += ev.results[i][0].transcript;
+          }
+          liveTranscript = txt.trim();
+        };
+        rec.onerror = () => {};
+        rec.start();
+        state.recognition = rec;
+      } catch (_) {}
+    }
+
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunks.push(e.data);
+    };
+
+    recorder.onstop = () => {
+      const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      if (state.recordings[sentence.id]?.url) {
+        URL.revokeObjectURL(state.recordings[sentence.id].url);
+      }
+      const url = URL.createObjectURL(blob);
+      state.recordings[sentence.id] = {
+        url,
+        transcript: liveTranscript,
+      };
+      awardSentenceStar(sentence.id);
+      playSuccessSfx();
+      launchConfetti(42);
+      renderCurrentPage();
+
+      setTimeout(() => speakText(getPraiseLine()), 350);
+    };
+
+    recorder.start();
+    cardEl.classList.add("recording");
+
+    const recBtn = cardEl.querySelector(".btn-record");
+    if (recBtn) {
+      recBtn.classList.add("is-recording");
+      recBtn.textContent = "⏹️ 念完按這裡！";
+    }
+    const meter = cardEl.querySelector(".wave-meter");
+    if (meter) {
+      meter.classList.remove("hidden");
+      startWaveMeter(stream, meter);
+    }
+
+    state.autoStopTimer = setTimeout(() => {
+      if (state.activeRecordingId === sentence.id) {
+        stopRecording(true);
+      }
+    }, 10000);
+  } catch (_) {
+    showToast("無法開啟麥克風（沒關係，爸爸媽媽聽完後點「念得超棒 ⭐」也能拿星星！）", 3800);
+  }
+}
+
+function startWaveMeter(stream, meterEl) {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  const ctx = new AudioContextClass();
+  state.audioCtx = ctx;
+  const source = ctx.createMediaStreamSource(stream);
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 32;
+  source.connect(analyser);
+
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  const bars = Array.from(meterEl.querySelectorAll(".wave-bar"));
+
+  function draw() {
+    analyser.getByteFrequencyData(data);
+    bars.forEach((bar, i) => {
+      const val = data[i + 1] || 0;
+      const h = Math.max(5, Math.min(22, Math.round((val / 255) * 24)));
+      bar.style.height = `${h}px`;
+    });
+    state.analyserRAF = requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+function stopRecording(keepResult = true) {
+  clearTimeout(state.autoStopTimer);
+  if (state.analyserRAF) cancelAnimationFrame(state.analyserRAF);
+  if (state.audioCtx) {
+    state.audioCtx.close().catch(() => {});
+    state.audioCtx = null;
+  }
+  if (state.recognition) {
+    try {
+      state.recognition.stop();
+    } catch (_) {}
+    state.recognition = null;
+  }
+  if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
+    if (!keepResult) {
+      state.mediaRecorder.onstop = null;
+    }
+    state.mediaRecorder.stop();
+  }
+  if (state.mediaStream) {
+    state.mediaStream.getTracks().forEach((t) => t.stop());
+    state.mediaStream = null;
+  }
+  state.activeRecordingId = null;
+}
+
+function playRecordedVoice(sentenceId) {
+  const rec = state.recordings[sentenceId];
+  if (!rec) return;
+  stopSpeaking();
+  if (state.currentAudioEl) {
+    state.currentAudioEl.pause();
+  }
+  const audio = new Audio(rec.url);
+  state.currentAudioEl = audio;
+  audio.play().catch(() => showToast("播放錄音失敗，請再點一次！"));
+}
+
+/* ========================
+   Screen Switching
+   ======================== */
+function showScreen(name) {
+  stopSpeaking();
+  stopRecording(false);
+  state.currentScreen = name;
+  els.loadingScreen.classList.toggle("hidden", name !== "loading");
+  els.homeScreen.classList.toggle("hidden", name !== "home");
+  els.coverScreen.classList.toggle("hidden", name !== "cover");
+  els.storyScreen.classList.toggle("hidden", name !== "story");
+  els.finaleScreen.classList.toggle("hidden", name !== "finale");
+  els.backToShelfBtn.classList.toggle("hidden", name === "home" || name === "loading");
+  updateHeaderStars(false);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+/* ========================
+   Home Bookshelf Renderer
+   ======================== */
+function getSortedLessons() {
+  if (!state.manifest || !Array.isArray(state.manifest.lessons)) return [];
+  return [...state.manifest.lessons].sort((a, b) => {
+    if (a.date !== b.date) return b.date.localeCompare(a.date);
+    if (a.subject === b.subject) return b.id.localeCompare(a.id);
+    return a.subject === "zhuyin" ? -1 : 1;
+  });
+}
+
+function formatSubjectLabel(subject) {
+  return subject === "math" ? "🔢 趣味數學" : "📖 ㄅㄆㄇ注音";
+}
+
+function renderHome() {
+  const lessons = getSortedLessons();
+  els.totalStarsStat.textContent = String(getCumulativeStars());
+  els.completedLessonsStat.textContent = String(getCompletedLessonCount());
+
+  // Latest Zhuyin & Latest Math for Today's Dual Spotlight
+  const latestZhuyin = lessons.find((l) => l.subject === "zhuyin");
+  const latestMath = lessons.find((l) => l.subject === "math");
+  const featured = [latestZhuyin, latestMath].filter(Boolean);
+
+  if (featured.length) {
+    const newestDate = featured.map((l) => l.date).sort().reverse()[0];
+    els.latestDateBadge.textContent = `最新上架：${newestDate}`;
+  }
+
+  els.todayGrid.innerHTML = "";
+  featured.forEach((item) => {
+    const prog = state.savedProgress[item.id];
+    const card = document.createElement("article");
+    card.className = `featured-card subject-${item.subject}`;
+    card.innerHTML = `
+      <div class="featured-img-wrap">
+        <img src="${item.coverImage}" alt="${item.title}" loading="lazy" />
+        <span class="card-subject-pill ${item.subject}">${item.badge || formatSubjectLabel(item.subject)}</span>
+        ${prog?.completed ? `<span class="card-done-pill">⭐ 已完成 (${prog.stars}/${prog.totalStars})</span>` : ""}
+      </div>
+      <div class="featured-body">
+        <div class="featured-meta">📅 ${item.date} ・ 主角：${item.mainCharacter || "繪本好朋友"}</div>
+        <h3 class="featured-title">${item.title}</h3>
+        <div class="tag-row">
+          ${(item.focusTags || []).map((t) => `<span class="tag-chip"># ${t}</span>`).join("")}
+        </div>
+        <div class="featured-footer">
+          <span class="featured-meta">📖 ${item.pageCount || 4} 頁互動繪本</span>
+          <button type="button" class="card-cta ${item.subject}">
+            ${prog?.completed ? "🔄 再上一次" : "▶ 開始上課"}
+          </button>
+        </div>
+      </div>
+    `;
+    card.addEventListener("click", () => openLesson(item.id));
+    els.todayGrid.appendChild(card);
+  });
+
+  renderShelfGrid();
+  showScreen("home");
+}
+
+function renderShelfGrid() {
+  const lessons = getSortedLessons().filter((l) =>
+    state.activeFilter === "all" ? true : l.subject === state.activeFilter
+  );
+
+  els.shelfGrid.innerHTML = "";
+  if (!lessons.length) {
+    els.shelfGrid.innerHTML = `<div class="empty-shelf">這個分類還沒有繪本喔，每天中午 12:00 會自動上架新課！</div>`;
+    return;
+  }
+
+  lessons.forEach((item) => {
+    const prog = state.savedProgress[item.id];
+    const card = document.createElement("article");
+    card.className = "shelf-card";
+    card.innerHTML = `
+      <div class="shelf-thumb">
+        <img src="${item.coverImage}" alt="${item.title}" loading="lazy" />
+        <span class="card-subject-pill ${item.subject}">${formatSubjectLabel(item.subject)}</span>
+        ${prog?.completed ? `<span class="card-done-pill">⭐ 已完成</span>` : ""}
+      </div>
+      <div class="shelf-body">
+        <div class="shelf-date">📅 ${item.date}</div>
+        <h3 class="shelf-title">${item.title}</h3>
+        <div class="tag-row">
+          ${(item.focusTags || []).slice(0, 3).map((t) => `<span class="tag-chip">${t}</span>`).join("")}
+        </div>
+      </div>
+    `;
+    card.addEventListener("click", () => openLesson(item.id));
+    els.shelfGrid.appendChild(card);
+  });
+}
+
+/* ========================
+   Lesson Loading & Cover
+   ======================== */
+async function openLesson(lessonId, pushHash = true) {
+  const meta = getSortedLessons().find((l) => l.id === lessonId);
+  if (!meta) {
+    showToast("找不到這堂繪本課，帶你回書架！");
+    renderHome();
+    return;
+  }
+
+  try {
+    const res = await fetch(`${meta.dataFile}?v=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const lesson = await res.json();
+
+    // Cleanup old blob URLs from previous lesson
+    Object.values(state.recordings).forEach((r) => {
+      if (r?.url) URL.revokeObjectURL(r.url);
+    });
+
+    state.currentLesson = lesson;
+    state.currentPage = 0;
+    state.sentenceStars = {};
+    state.recordings = {};
+    state.gameStars = {};
+
+    if (pushHash) {
+      history.replaceState(null, "", `#lesson=${encodeURIComponent(lesson.id)}`);
+    }
+
+    renderCover();
+    showScreen("cover");
+  } catch (err) {
+    showToast("載入繪本資料失敗，請重新整理試試看！");
+    console.error(err);
+  }
+}
+
+function renderCover() {
+  const lesson = state.currentLesson;
+  els.coverImg.src = lesson.coverImage;
+  els.coverImg.alt = `${lesson.title}封面`;
+  els.coverBadge.textContent = lesson.badge || formatSubjectLabel(lesson.subject);
+  els.coverSubtitle.textContent = lesson.subtitle || `📅 ${lesson.date}`;
+  els.coverDesc.textContent = lesson.description || "";
+
+  els.coverTitle.innerHTML = "";
+  if (Array.isArray(lesson.titleChars) && lesson.titleChars.length) {
+    lesson.titleChars.forEach((item, i) => {
+      els.coverTitle.appendChild(buildZhuyinEl(item, i));
+    });
+  } else {
+    els.coverTitle.textContent = lesson.title;
+  }
+
+  els.coverFeatures.innerHTML = "";
+  (lesson.features || []).forEach((f) => {
+    const span = document.createElement("span");
+    span.textContent = f;
+    els.coverFeatures.appendChild(span);
+  });
+}
+
+/* ========================
+   Story & Mini-Game Renderer
+   ======================== */
+function renderProgressBar() {
+  const lesson = state.currentLesson;
+  if (!lesson) return;
+  els.progressBar.innerHTML = "";
+  lesson.pages.forEach((p, idx) => {
+    const dot = document.createElement("div");
+    const pageDone =
+      p.sentences.every((s) => state.sentenceStars[s.id]) && Boolean(state.gameStars[p.id]);
+    dot.className = "progress-dot";
+    if (idx === state.currentPage) dot.classList.add("active");
+    else if (pageDone) dot.classList.add("done");
+
+    dot.textContent = pageDone ? `第 ${idx + 1} 頁 ⭐` : `第 ${idx + 1} 頁`;
+    dot.addEventListener("click", () => {
+      state.currentPage = idx;
+      renderCurrentPage();
+    });
+    els.progressBar.appendChild(dot);
+  });
+}
+
+function renderCurrentPage() {
+  stopSpeaking();
+  const lesson = state.currentLesson;
+  const page = lesson.pages[state.currentPage];
+  renderProgressBar();
+
+  els.pageImage.src = page.image;
+  els.pageImage.alt = page.tag;
+  els.pageTag.textContent = page.tag;
+
+  const charEmoji = lesson.characterEmoji || "✨";
+  const charName = lesson.characterName || "老師";
+
+  // Render Sentences
+  els.sentencesList.innerHTML = "";
+  page.sentences.forEach((s) => {
+    const card = document.createElement("div");
+    card.className = "sentence-card";
+    if (state.sentenceStars[s.id]) card.classList.add("completed");
+
+    const textRow = document.createElement("div");
+    textRow.className = "sentence-text-row";
+    s.chars.forEach((item, idx) => textRow.appendChild(buildZhuyinEl(item, idx)));
+    card.appendChild(textRow);
+
+    const actions = document.createElement("div");
+    actions.className = "sentence-actions";
+
+    const listenBtn = document.createElement("button");
+    listenBtn.type = "button";
+    listenBtn.className = "act-btn btn-listen";
+    listenBtn.textContent = "🔊 聽老師念";
+    listenBtn.addEventListener("click", () => readSentenceWithHighlight(s, card));
+    actions.appendChild(listenBtn);
+
+    const recordBtn = document.createElement("button");
+    recordBtn.type = "button";
+    recordBtn.className = "act-btn btn-record";
+    recordBtn.textContent = state.recordings[s.id] ? "🎤 再錄一次" : "🎤 換我念！";
+    recordBtn.addEventListener("click", () => toggleRecording(s, card));
+    actions.appendChild(recordBtn);
+
+    const meter = document.createElement("div");
+    meter.className = "wave-meter hidden";
+    for (let i = 0; i < 6; i++) {
+      const b = document.createElement("span");
+      b.className = "wave-bar";
+      meter.appendChild(b);
+    }
+    actions.appendChild(meter);
+
+    if (state.recordings[s.id]) {
+      const playBtn = document.createElement("button");
+      playBtn.type = "button";
+      playBtn.className = "act-btn btn-playback";
+      playBtn.textContent = "🎧 聽我的聲音";
+      playBtn.addEventListener("click", () => playRecordedVoice(s.id));
+      actions.appendChild(playBtn);
+    } else if (!state.sentenceStars[s.id]) {
+      const praiseBtn = document.createElement("button");
+      praiseBtn.type = "button";
+      praiseBtn.className = "act-btn btn-praise";
+      praiseBtn.title = "沒有麥克風也能直接給星星喔";
+      praiseBtn.textContent = "念得超棒 ⭐";
+      praiseBtn.addEventListener("click", () => {
+        awardSentenceStar(s.id);
+        playSuccessSfx();
+        launchConfetti(35);
+        renderCurrentPage();
+        speakText(getPraiseLine());
+      });
+      actions.appendChild(praiseBtn);
+    }
+
+    const starBadge = document.createElement("span");
+    starBadge.className = "sentence-star-badge" + (state.sentenceStars[s.id] ? " earned" : "");
+    starBadge.textContent = "⭐";
+    actions.appendChild(starBadge);
+
+    card.appendChild(actions);
+
+    if (state.recordings[s.id]?.transcript) {
+      const tr = document.createElement("div");
+      tr.className = "rec-transcript";
+      tr.textContent = `${charEmoji} ${charName}聽到你念：「${state.recordings[s.id].transcript}」好棒喔！`;
+      card.appendChild(tr);
+    }
+
+    els.sentencesList.appendChild(card);
+  });
+
+  renderMiniGame(page);
+
+  els.prevPageBtn.disabled = state.currentPage === 0;
+  els.nextPageBtn.textContent =
+    state.currentPage === lesson.pages.length - 1 ? "去領閃亮獎章 🏆" : "下一頁 ➡️";
+}
+
+function createTappableCountItem(emoji, onTap) {
+  const item = document.createElement("button");
+  item.type = "button";
+  item.className = "count-item";
+  item.textContent = emoji;
+  item.addEventListener("click", () => {
+    if (item.classList.contains("counted")) return;
+    const num = onTap();
+    item.classList.add("counted");
+    const tag = document.createElement("span");
+    tag.className = "count-num-tag";
+    tag.textContent = String(num);
+    item.appendChild(tag);
+    playPopSfx(num - 1);
+    speakText(COUNT_WORDS[num - 1] || String(num), { rateOverride: 0.95 });
+  });
+  return item;
+}
+
+function renderMiniGame(page) {
+  const lesson = state.currentLesson;
+  const g = page.game;
+  const charEmoji = lesson.characterEmoji || "✨";
+
+  els.gameBadge.textContent = state.gameStars[page.id] ? `${g.badge} ✅ 完成！` : g.badge;
+  els.gamePrompt.textContent = g.prompt;
+  els.gameVisuals.innerHTML = "";
+  els.gameOptions.innerHTML = "";
+  els.gameFeedback.className = "game-feedback hidden";
+  els.gameFeedback.textContent = "";
+
+  els.gameSpeakBtn.onclick = () => speakText(g.speakPrompt || g.prompt);
+
+  // 1) Count / Add visuals
+  if ((g.type === "count" || g.type === "add") && g.groups && g.groups.length) {
+    let runningCount = 0;
+    g.groups.forEach((grp, gIdx) => {
+      if (gIdx > 0) {
+        const plus = document.createElement("span");
+        plus.className = "math-plus";
+        plus.textContent = "+";
+        els.gameVisuals.appendChild(plus);
+      }
+      for (let i = 0; i < grp.count; i++) {
+        els.gameVisuals.appendChild(
+          createTappableCountItem(grp.emoji, () => ++runningCount)
+        );
+      }
+    });
+  }
+
+  // 2) Subtract visuals (remaining items tappable, takenAway items crossed out)
+  if (g.type === "subtract" && g.totalCount) {
+    const remaining = Math.max(0, g.totalCount - (g.takeAwayCount || 0));
+    let runningCount = 0;
+    for (let i = 0; i < remaining; i++) {
+      els.gameVisuals.appendChild(
+        createTappableCountItem(g.totalEmoji || "🍎", () => ++runningCount)
+      );
+    }
+    for (let j = 0; j < (g.takeAwayCount || 0); j++) {
+      const crossed = document.createElement("div");
+      crossed.className = "count-item taken-away";
+      crossed.textContent = g.totalEmoji || "🍎";
+      crossed.title = "已經拿走囉";
+      els.gameVisuals.appendChild(crossed);
+    }
+  }
+
+  // 3) Compare visuals (two labeled trays side by side)
+  if (g.type === "compare" && Array.isArray(g.compareGroups)) {
+    const wrap = document.createElement("div");
+    wrap.className = "compare-wrap";
+    g.compareGroups.forEach((grp) => {
+      const tray = document.createElement("div");
+      tray.className = "compare-tray";
+      const lbl = document.createElement("div");
+      lbl.className = "compare-tray-label";
+      lbl.textContent = grp.label || "";
+      tray.appendChild(lbl);
+
+      const itemsRow = document.createElement("div");
+      itemsRow.className = "compare-tray-items";
+      let trayCount = 0;
+      for (let i = 0; i < grp.count; i++) {
+        itemsRow.appendChild(
+          createTappableCountItem(grp.emoji || "⭐", () => ++trayCount)
+        );
+      }
+      tray.appendChild(itemsRow);
+      wrap.appendChild(tray);
+    });
+    els.gameVisuals.appendChild(wrap);
+  }
+
+  // 4) Pattern sequence visuals
+  if (g.type === "pattern" && Array.isArray(g.sequence)) {
+    g.sequence.forEach((sym) => {
+      const tile = document.createElement("div");
+      tile.className = "pattern-tile" + (sym === "?" ? " mystery" : "");
+      tile.textContent = sym;
+      els.gameVisuals.appendChild(tile);
+    });
+  }
+
+  // 5) Optional generic visual items for choice/bopomofo
+  if (Array.isArray(g.visualItems) && g.visualItems.length) {
+    g.visualItems.forEach((sym) => {
+      const tile = document.createElement("div");
+      tile.className = "pattern-tile";
+      tile.textContent = sym;
+      els.gameVisuals.appendChild(tile);
+    });
+  }
+
+  // Answer Options
+  g.options.forEach((opt) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "option-btn";
+    if (state.gameStars[page.id] && opt.correct) {
+      btn.classList.add("correct");
+    }
+    btn.textContent = opt.label;
+    btn.addEventListener("click", () => {
+      if (opt.correct) {
+        btn.classList.add("correct");
+        awardGameStar(page.id);
+        els.gameBadge.textContent = `${g.badge} ✅ 完成！`;
+        els.gameFeedback.className = "game-feedback ok";
+        els.gameFeedback.textContent = `🎉 ${opt.praise}`;
+        playSuccessSfx();
+        launchConfetti(50);
+        speakText(opt.praise);
+      } else {
+        btn.classList.remove("shake");
+        void btn.offsetWidth;
+        btn.classList.add("shake");
+        els.gameFeedback.className = "game-feedback try-again";
+        els.gameFeedback.textContent = `${charEmoji} ${opt.hint}`;
+        playTryAgainSfx();
+        speakText(opt.hint);
+      }
+    });
+    els.gameOptions.appendChild(btn);
+  });
+}
+
+/* ========================
+   Finale Celebration
+   ======================== */
+function showFinale() {
+  const lesson = state.currentLesson;
+  persistCurrentLessonProgress(true);
+  showScreen("finale");
+
+  const totalStars = getLessonTotalStars(lesson);
+  const stars = getLessonEarnedStars();
+  const recsCount = Object.keys(state.recordings).length;
+  const gamesCount = Object.keys(state.gameStars).length;
+
+  els.finaleTitle.textContent = `太棒了！《${lesson.title}》完成囉！`;
+  els.finaleSubtitle.textContent = `${lesson.mainCharacter || "小夥伴"}送給 Audrey 一枚閃亮亮的貼紙獎章！`;
+  els.medalImg.src = lesson.medalImage || lesson.coverImage;
+  els.medalRibbon.textContent = lesson.medalRibbon || "✨ 繪本小達人 ✨";
+
+  els.finaleStars.textContent = `${stars} / ${totalStars}`;
+  els.finaleRecs.textContent = `${recsCount} 句`;
+  els.finaleGames.textContent = `${gamesCount} / ${lesson.pages.length}`;
+
+  const summaryItems = (lesson.parentSummaryPoints || [])
+    .map((pt) => `• ${pt}`)
+    .join("<br />");
+
+  els.parentSummary.innerHTML = `
+    <strong>📋 給爸爸媽媽的本課學習小結：</strong><br />
+    ${summaryItems ? summaryItems + "<br />" : ""}
+    • <strong>互動紀錄：</strong>本課共獲得 ${stars} 顆星星、留下 ${recsCount} 段可愛跟讀錄音！
+  `;
+
+  // Check if there is a paired lesson from the same date (other subject)
+  const paired = getSortedLessons().find(
+    (l) => l.date === lesson.date && l.subject !== lesson.subject && l.id !== lesson.id
+  );
+  if (paired) {
+    els.nextPairedLessonBtn.classList.remove("hidden");
+    els.nextPairedLessonBtn.textContent =
+      paired.subject === "math"
+        ? `🔢 接著上今日數學課：《${paired.title}》`
+        : `📖 接著上今日注音課：《${paired.title}》`;
+    els.nextPairedLessonBtn.onclick = () => openLesson(paired.id);
+  } else {
+    els.nextPairedLessonBtn.classList.add("hidden");
+  }
+
+  els.replayAllRecsBtn.disabled = recsCount === 0;
+  els.replayAllRecsBtn.style.opacity = recsCount === 0 ? "0.45" : "1";
+
+  playFanfareSfx();
+  launchConfetti(90);
+  setTimeout(() => {
+    speakText(
+      lesson.celebrationSpeech ||
+        `太棒了！Audrey 完成了${lesson.title}，你是超級厲害的小達人！`
+    );
+  }, 600);
+}
+
+/* ========================
+   Event Wiring
+   ======================== */
+function goHome() {
+  history.replaceState(null, "", window.location.pathname);
+  state.currentLesson = null;
+  renderHome();
+}
+
+els.homeBtn.addEventListener("click", goHome);
+els.backToShelfBtn.addEventListener("click", goHome);
+els.coverBackBtn.addEventListener("click", goHome);
+els.finaleHomeBtn.addEventListener("click", goHome);
+
+els.subjectTabs.addEventListener("click", (e) => {
+  const btn = e.target.closest(".tab-btn");
+  if (!btn) return;
+  state.activeFilter = btn.dataset.filter;
+  els.subjectTabs.querySelectorAll(".tab-btn").forEach((b) =>
+    b.classList.toggle("active", b === btn)
+  );
+  renderShelfGrid();
+});
+
+els.startStoryBtn.addEventListener("click", () => {
+  playSuccessSfx();
+  state.currentPage = 0;
+  showScreen("story");
+  renderCurrentPage();
+});
+
+els.prevPageBtn.addEventListener("click", () => {
+  if (state.currentPage > 0) {
+    state.currentPage--;
+    renderCurrentPage();
+  }
+});
+
+els.nextPageBtn.addEventListener("click", () => {
+  if (!state.currentLesson) return;
+  if (state.currentPage < state.currentLesson.pages.length - 1) {
+    state.currentPage++;
+    renderCurrentPage();
+  } else {
+    showFinale();
+  }
+});
+
+els.readWholePageBtn.addEventListener("click", () => {
+  if (!state.currentLesson) return;
+  const page = state.currentLesson.pages[state.currentPage];
+  const cards = Array.from(els.sentencesList.querySelectorAll(".sentence-card"));
+  let idx = 0;
+  function next() {
+    if (idx >= page.sentences.length) return;
+    const s = page.sentences[idx];
+    const c = cards[idx];
+    idx++;
+    readSentenceWithHighlight(s, c, () => setTimeout(next, 350));
+  }
+  next();
+});
+
+els.toggleZhuyinBtn.addEventListener("click", () => {
+  state.showZhuyin = !state.showZhuyin;
+  document.body.classList.toggle("hide-zhuyin", !state.showZhuyin);
+  els.toggleZhuyinBtn.textContent = state.showZhuyin ? "ㄅㄆㄇ：開" : "ㄅㄆㄇ：關";
+});
+
+els.settingsToggleBtn.addEventListener("click", () => {
+  els.settingsDrawer.classList.toggle("hidden");
+});
+
+els.closeSettingsBtn.addEventListener("click", () => {
+  els.settingsDrawer.classList.add("hidden");
+});
+
+els.voiceSelect.addEventListener("change", (e) => {
+  state.selectedVoiceURI = e.target.value;
+});
+
+els.rateRange.addEventListener("input", (e) => {
+  state.rate = parseFloat(e.target.value);
+  const hint =
+    state.rate <= 0.75 ? "（慢慢念）" : state.rate <= 0.92 ? "（適合 5～6 歲）" : "（正常速度）";
+  els.rateLabel.textContent = `${state.rate.toFixed(2)}x${hint}`;
+});
+
+els.testVoiceBtn.addEventListener("click", () => {
+  speakText("哈囉 Audrey！歡迎來到繪本學堂，一起來念故事玩數學吧！");
+});
+
+els.replayAllRecsBtn.addEventListener("click", () => {
+  if (!state.currentLesson) return;
+  const ids = state.currentLesson.pages
+    .flatMap((p) => p.sentences.map((s) => s.id))
+    .filter((id) => state.recordings[id]);
+  if (!ids.length) {
+    showToast("還沒有跟讀錄音喔！");
+    return;
+  }
+  stopSpeaking();
+  let i = 0;
+  function playNext() {
+    if (i >= ids.length) {
+      showToast("全部聽完囉！Audrey 念得超可愛的 ✨");
+      return;
+    }
+    const audio = new Audio(state.recordings[ids[i]].url);
+    state.currentAudioEl = audio;
+    i++;
+    audio.onended = () => setTimeout(playNext, 350);
+    audio.play().catch(playNext);
+  }
+  playNext();
+});
+
+els.restartBtn.addEventListener("click", () => {
+  state.currentPage = 0;
+  showScreen("story");
+  renderCurrentPage();
+});
+
+/* ========================
+   Bootstrap
+   ======================== */
+async function init() {
+  try {
+    const res = await fetch(`lessons/manifest.json?v=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    state.manifest = await res.json();
+
+    const hashMatch = window.location.hash.match(/lesson=([^&]+)/);
+    if (hashMatch && hashMatch[1]) {
+      await openLesson(decodeURIComponent(hashMatch[1]), false);
+    } else {
+      renderHome();
+    }
+  } catch (err) {
+    console.error(err);
+    els.loadingScreen.innerHTML = `
+      <div class="loading-card">
+        <div class="loading-emoji">😿</div>
+        <p class="loading-text">無法載入課程書架（請透過本機伺服器或 GitHub Pages 開啟網頁）。</p>
+      </div>
+    `;
+  }
+}
+
+init();

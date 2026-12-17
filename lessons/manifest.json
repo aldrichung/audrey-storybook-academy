@@ -1,0 +1,36 @@
+{
+  "academyTitle": "Audrey繪本學堂",
+  "updatedAt": "2026-12-17T12:00:00+08:00",
+  "lessons": [
+    {
+      "id": "2026-12-17-zhuyin-bobo-snack",
+      "date": "2026-12-17",
+      "subject": "zhuyin",
+      "title": "小貓咪波波的點心日",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🐱 ㄅㄆㄇ注音課",
+      "theme": "貓咪早晨吃點心",
+      "mainCharacter": "小貓咪波波",
+      "setting": "溫馨的家裡餐桌",
+      "focusTags": ["ㄅ", "ㄇ", "點數", "生活短句"],
+      "coverImage": "lessons/2026-12-17-zhuyin-bobo-snack/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-17-zhuyin-bobo-snack/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-17-math-mimi-picnic",
+      "date": "2026-12-17",
+      "subject": "math",
+      "title": "小兔子蜜蜜的野餐派對",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🐰 趣味數學課",
+      "theme": "春日草地野餐",
+      "mainCharacter": "小兔子蜜蜜",
+      "setting": "陽光春天大草地",
+      "focusTags": ["10以內點數", "加法 4+3", "減法 8-2", "ABAB規律"],
+      "coverImage": "lessons/2026-12-17-math-mimi-picnic/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-17-math-mimi-picnic/lesson.json",
+      "pageCount": 4
+    }
+  ]
+}
