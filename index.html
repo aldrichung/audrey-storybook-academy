@@ -48,6 +48,16 @@
         <label for="rateRange">🐢 朗讀速度：<span id="rateLabel">0.85x（適合 5～6 歲）</span></label>
         <input id="rateRange" type="range" min="0.6" max="1.15" step="0.05" value="0.85" />
       </div>
+      <div class="setting-group">
+        <label for="recordLimitSelect">🎤 錄音上限時間：</label>
+        <select id="recordLimitSelect">
+          <option value="20">20 秒</option>
+          <option value="30" selected>30 秒（預設，適合慢慢拼讀）</option>
+          <option value="45">45 秒</option>
+          <option value="60">60 秒</option>
+          <option value="0">不自動停止（手動按結束）</option>
+        </select>
+      </div>
       <div class="setting-actions">
         <button class="mini-btn" id="testVoiceBtn" type="button">🔊 試聽聲音</button>
         <button class="mini-btn secondary" id="closeSettingsBtn" type="button">完成</button>

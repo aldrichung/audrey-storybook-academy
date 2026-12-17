@@ -2,6 +2,7 @@
 // Data-driven SPA: loads lessons/manifest.json and per-lesson JSON dynamically.
 
 const STORAGE_KEY = "audrey_storybook_academy_progress_v1";
+const SETTINGS_KEY = "audrey_storybook_academy_settings_v1";
 
 const DEFAULT_PRAISE_LINES = [
   "哇！念得太棒了！給你一顆大星星！",
@@ -24,6 +25,7 @@ const state = {
   currentPage: 0,
   showZhuyin: true,
   rate: 0.85,
+  maxRecordSeconds: 30,
   selectedVoiceURI: "",
   voices: [],
   // Per-lesson session state
@@ -40,6 +42,7 @@ const state = {
   analyserRAF: null,
   recognition: null,
   autoStopTimer: null,
+  recordTickInterval: null,
   highlightTimers: [],
   currentAudioEl: null,
   sfxCtx: null,
@@ -65,6 +68,7 @@ const els = {
   voiceSelect: document.getElementById("voiceSelect"),
   rateRange: document.getElementById("rateRange"),
   rateLabel: document.getElementById("rateLabel"),
+  recordLimitSelect: document.getElementById("recordLimitSelect"),
   testVoiceBtn: document.getElementById("testVoiceBtn"),
   closeSettingsBtn: document.getElementById("closeSettingsBtn"),
 
@@ -565,24 +569,34 @@ async function toggleRecording(sentence, cardEl) {
     state.mediaRecorder = recorder;
 
     let liveTranscript = "";
+    let committedTranscript = "";
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRec) {
-      try {
-        const rec = new SpeechRec();
-        rec.lang = "zh-TW";
-        rec.interimResults = true;
-        rec.continuous = true;
-        rec.onresult = (ev) => {
-          let txt = "";
-          for (let i = 0; i < ev.results.length; i++) {
-            txt += ev.results[i][0].transcript;
-          }
-          liveTranscript = txt.trim();
-        };
-        rec.onerror = () => {};
-        rec.start();
-        state.recognition = rec;
-      } catch (_) {}
+      const startSpeechRec = () => {
+        try {
+          const rec = new SpeechRec();
+          rec.lang = "zh-TW";
+          rec.interimResults = true;
+          rec.continuous = true;
+          rec.onresult = (ev) => {
+            let chunkTxt = "";
+            for (let i = 0; i < ev.results.length; i++) {
+              chunkTxt += ev.results[i][0].transcript;
+            }
+            liveTranscript = (committedTranscript + chunkTxt).trim();
+          };
+          rec.onerror = () => {};
+          rec.onend = () => {
+            committedTranscript = liveTranscript;
+            if (state.activeRecordingId === sentence.id && state.recognition === rec) {
+              startSpeechRec();
+            }
+          };
+          rec.start();
+          state.recognition = rec;
+        } catch (_) {}
+      };
+      startSpeechRec();
     }
 
     recorder.ondataavailable = (e) => {
@@ -611,21 +625,35 @@ async function toggleRecording(sentence, cardEl) {
     cardEl.classList.add("recording");
 
     const recBtn = cardEl.querySelector(".btn-record");
+    const limitSec = state.maxRecordSeconds;
+    const startedAt = Date.now();
+    const updateRecLabel = () => {
+      if (!recBtn) return;
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      recBtn.textContent =
+        limitSec > 0
+          ? `⏹️ 念完按這裡！(${elapsed}/${limitSec}秒)`
+          : `⏹️ 念完按這裡！(${elapsed}秒)`;
+    };
     if (recBtn) {
       recBtn.classList.add("is-recording");
-      recBtn.textContent = "⏹️ 念完按這裡！";
+      updateRecLabel();
     }
+    state.recordTickInterval = setInterval(updateRecLabel, 1000);
+
     const meter = cardEl.querySelector(".wave-meter");
     if (meter) {
       meter.classList.remove("hidden");
       startWaveMeter(stream, meter);
     }
 
-    state.autoStopTimer = setTimeout(() => {
-      if (state.activeRecordingId === sentence.id) {
-        stopRecording(true);
-      }
-    }, 10000);
+    if (limitSec > 0) {
+      state.autoStopTimer = setTimeout(() => {
+        if (state.activeRecordingId === sentence.id) {
+          stopRecording(true);
+        }
+      }, limitSec * 1000);
+    }
   } catch (_) {
     showToast("無法開啟麥克風（沒關係，爸爸媽媽聽完後點「念得超棒 ⭐」也能拿星星！）", 3800);
   }
@@ -658,16 +686,20 @@ function startWaveMeter(stream, meterEl) {
 
 function stopRecording(keepResult = true) {
   clearTimeout(state.autoStopTimer);
+  clearInterval(state.recordTickInterval);
+  state.recordTickInterval = null;
   if (state.analyserRAF) cancelAnimationFrame(state.analyserRAF);
   if (state.audioCtx) {
     state.audioCtx.close().catch(() => {});
     state.audioCtx = null;
   }
   if (state.recognition) {
-    try {
-      state.recognition.stop();
-    } catch (_) {}
+    const oldRec = state.recognition;
     state.recognition = null;
+    try {
+      oldRec.onend = null;
+      oldRec.stop();
+    } catch (_) {}
   }
   if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
     if (!keepResult) {
@@ -1289,7 +1321,52 @@ els.rateRange.addEventListener("input", (e) => {
   const hint =
     state.rate <= 0.75 ? "（慢慢念）" : state.rate <= 0.92 ? "（適合 5～6 歲）" : "（正常速度）";
   els.rateLabel.textContent = `${state.rate.toFixed(2)}x${hint}`;
+  saveUserSettings();
 });
+
+if (els.recordLimitSelect) {
+  els.recordLimitSelect.addEventListener("change", (e) => {
+    state.maxRecordSeconds = parseInt(e.target.value, 10) || 0;
+    saveUserSettings();
+    const label = state.maxRecordSeconds > 0 ? `${state.maxRecordSeconds} 秒` : "不自動停止";
+    showToast(`錄音上限已調整為：${label}`);
+  });
+}
+
+function loadUserSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (typeof saved.rate === "number" && saved.rate >= 0.6 && saved.rate <= 1.15) {
+      state.rate = saved.rate;
+      els.rateRange.value = String(saved.rate);
+      const hint =
+        state.rate <= 0.75 ? "（慢慢念）" : state.rate <= 0.92 ? "（適合 5～6 歲）" : "（正常速度）";
+      els.rateLabel.textContent = `${state.rate.toFixed(2)}x${hint}`;
+    }
+    if (typeof saved.maxRecordSeconds === "number" && saved.maxRecordSeconds >= 0) {
+      state.maxRecordSeconds = saved.maxRecordSeconds;
+      if (els.recordLimitSelect) {
+        els.recordLimitSelect.value = String(saved.maxRecordSeconds);
+      }
+    }
+  } catch (_) {}
+}
+
+function saveUserSettings() {
+  try {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        rate: state.rate,
+        maxRecordSeconds: state.maxRecordSeconds,
+      })
+    );
+  } catch (_) {}
+}
+
+loadUserSettings();
 
 els.testVoiceBtn.addEventListener("click", () => {
   speakText("哈囉 Audrey！歡迎來到繪本學堂，一起來念故事玩數學吧！");
