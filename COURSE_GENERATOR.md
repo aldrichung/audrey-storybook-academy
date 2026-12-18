@@ -12,8 +12,8 @@
   2. **1 堂趣味數學繪本課**（`subject: "math"`）
 - **冪等性（防重複執行）**：
   - 先取得今天台北時間日期：`YYYY-MM-DD`（`TZ=Asia/Taipei date +%Y-%m-%d`）。
-  - 檢查 `lessons/manifest.json`：
-    - 若今天已經同時存在 `zhuyin` 與 `math` 兩堂課，請回報「今日課程已存在」並直接結束，不要重複建立。
+  - 檢查 `lessons/manifest.json`（以及 `gh pr list --state open --head lessons/YYYY-MM-DD`）：
+    - 若今天已經同時存在 `zhuyin` 與 `math` 兩堂課，或今日分支 `lessons/YYYY-MM-DD` 已有開啟中的 PR，請回報「今日課程已存在」並直接結束，不要重複建立。
     - 若今天只缺其中一堂，只補齊缺少的那一堂。
 
 ---
@@ -99,7 +99,7 @@
 
 ---
 
-## 5. 更新 `lessons/manifest.json`、驗證與推送
+## 5. 更新 `lessons/manifest.json`、驗證、推送與自動上架
 
 1. 將兩堂新課的摘要物件加入 `lessons/manifest.json` 的 `lessons` 陣列，並更新頂層 `updatedAt` 為台北時間 ISO-8601 字串（例如 `"2026-12-18T12:00:00+08:00"`）。
 2. **務必執行驗證腳本**，確認零錯誤才能提交：
@@ -107,10 +107,15 @@
    python3 scripts/validate_lessons.py
    ```
    （在 Windows 本機可執行 `powershell -ExecutionPolicy Bypass -File scripts/validate-lessons.ps1`）
-3. 提交並推送到 GitHub `main` 分支（會自動觸發 GitHub Pages 更新）：
+3. **建立 `lessons/YYYY-MM-DD` 分支、只提交 `lessons/` 檔案並建立 PR**（切勿修改 `lessons/` 以外的檔案，以符合自動合併白名單）：
    ```bash
+   git checkout -b lessons/YYYY-MM-DD
    git add lessons/
    git commit -m "feat(lessons): add YYYY-MM-DD zhuyin & math lessons"
-   git push origin main
+   git push -u origin lessons/YYYY-MM-DD
+   gh pr create --base main --head lessons/YYYY-MM-DD \
+     --title "feat(lessons): add YYYY-MM-DD zhuyin & math lessons" \
+     --body "新增 YYYY-MM-DD ㄅㄆㄇ注音課與趣味數學課，已通過 validate_lessons.py 驗證。"
    ```
-4. 完成後簡短回報今天生成的兩堂課名稱、主題、練習重點與驗證結果。
+   - PR 建立後，GitHub Actions（`.github/workflows/auto-merge-lessons.yml`）會自動檢查只變動 `lessons/` 且 `validate_lessons.py` 零錯誤，隨即自動 squash merge 至 `main`、刪除分支，並自動觸發 `.github/workflows/deploy-pages.yml` 更新 GitHub Pages。
+4. 完成後簡短回報今天生成的兩堂課名稱、主題、練習重點、驗證結果與 PR 連結。
