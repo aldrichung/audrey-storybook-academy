@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-18T13:20:00+08:00",
+  "updatedAt": "2026-12-18T14:00:00+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -30,6 +30,36 @@
       "focusTags": ["10以內點數", "加法 4+3", "減法 8-2", "ABAB規律"],
       "coverImage": "lessons/2026-12-17-math-mimi-picnic/assets/page1.jpg",
       "dataFile": "lessons/2026-12-17-math-mimi-picnic/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-18-zhuyin-feifei-garden",
+      "date": "2026-12-18",
+      "subject": "zhuyin",
+      "title": "小蝴蝶菲菲的秘密花園",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🦋 ㄅㄆㄇ注音課",
+      "theme": "蝴蝶秘密花園",
+      "mainCharacter": "小蝴蝶菲菲",
+      "setting": "露珠閃閃的秘密花園",
+      "focusTags": ["ㄈ", "ㄆ", "ㄌ", "點數"],
+      "coverImage": "lessons/2026-12-18-zhuyin-feifei-garden/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-18-zhuyin-feifei-garden/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-18-math-qiuqiu-postman",
+      "date": "2026-12-18",
+      "subject": "math",
+      "title": "小企鵝球球的星空郵局",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🐧 趣味數學課",
+      "theme": "太空星星郵差",
+      "mainCharacter": "小企鵝球球",
+      "setting": "粉彩星空與雲朵星球",
+      "focusTags": ["整點時鐘", "加法 6+5", "數量比多", "減法 9-4"],
+      "coverImage": "lessons/2026-12-18-math-qiuqiu-postman/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-18-math-qiuqiu-postman/lesson.json",
       "pageCount": 4
     },
     {

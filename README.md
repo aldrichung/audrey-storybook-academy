@@ -38,5 +38,5 @@
    - **頻率**：Daily（每日）
    - **時間**：`12:00 PM`（時區 `Asia/Taipei`，即 `CRON_TZ=Asia/Taipei 0 12 * * *`）
    - **任務指令（直接複製貼上）**：
-     > 請完整閱讀專案根目錄的 `COURSE_GENERATOR.md`，依照所有規範與防重複規則，檢查 `lessons/manifest.json` 後，為今日台北時間日期生成 **1 堂全新主題的ㄅㄆㄇ注音繪本課**與 **1 堂全新主題的趣味數學繪本課**（共 2 堂、不可重複過往主題與主角，每堂 4 頁與 4 張 4:3 繪本插圖），更新 `lessons/manifest.json`，執行 `python3 scripts/validate_lessons.py` 確認零錯誤後，將所有新檔案 `git commit` 並 `git push origin main`。
-3. 在 **Automations** 儀表板啟用此排程，從此每天中午 12:00 就會自動長出兩本新繪本並上架到 GitHub Pages！
+     > 先執行 `TZ=Asia/Taipei date +%u` 確認今天台北時間是星期幾（1=週一～5=週五，6=週六、7=週日）。若為週六或週日（6 或 7），請直接回覆「週末休館，今日不生成新課程」並立即結束，不要生成圖片或修改任何檔案。若為週一至週五，請完整閱讀專案根目錄的 `COURSE_GENERATOR.md`，嚴格遵守所有格式與防重複主題規範。先檢查 `lessons/manifest.json` 與今日是否已有 `lessons/YYYY-MM-DD` 開啟中 PR，接著為今日台北時間日期生成 2 堂全新、絕不重複主題與主角的 4 頁有聲繪本課（1 堂ㄅㄆㄇ注音繪本課 + 1 堂趣味數學繪本課），各生成 4 張 4:3 連貫水彩繪本插圖（共 8 張），更新 `lessons/manifest.json`，執行 `python3 scripts/validate_lessons.py` 確認零錯誤後，切至 `lessons/YYYY-MM-DD` 分支只提交 `lessons/` 檔案，推送並以 `gh pr create` 建立對 `main` 的 PR（由 GitHub Actions 自動驗證、合併並部署至 GitHub Pages）。
+3. 在 **Automations** 儀表板啟用此排程，從此每週一至週五中午 12:00 就會自動長出兩本新繪本、經 GitHub Actions 驗證合併後自動上架到 GitHub Pages！
