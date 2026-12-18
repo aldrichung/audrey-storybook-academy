@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-18T12:00:00+08:00",
+  "updatedAt": "2026-12-18T14:00:00+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -60,6 +60,36 @@
       "focusTags": ["整點時鐘", "加法 6+5", "數量比多", "減法 9-4"],
       "coverImage": "lessons/2026-12-18-math-qiuqiu-postman/assets/page1.jpg",
       "dataFile": "lessons/2026-12-18-math-qiuqiu-postman/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-18-zhuyin-otter-bakery",
+      "date": "2026-12-18",
+      "subject": "zhuyin",
+      "title": "小海獺泡芙的彩虹烘焙屋",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🦦 ㄅㄆㄇ注音課",
+      "theme": "海獺經營彩虹烘焙坊",
+      "mainCharacter": "小海獺泡芙",
+      "setting": "暖呼呼的木頭彩虹烘焙屋",
+      "focusTags": ["ㄆ", "ㄈ", "ㄉ", "點數 5"],
+      "coverImage": "lessons/2026-12-18-zhuyin-otter-bakery/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-18-zhuyin-otter-bakery/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-18-math-owl-train",
+      "date": "2026-12-18",
+      "subject": "math",
+      "title": "小貓頭鷹咕咕的森林小火車",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🦉 趣味數學課",
+      "theme": "森林蒸氣小火車旅程",
+      "mainCharacter": "小貓頭鷹咕咕",
+      "setting": "綠意盎然的魔法森林車站",
+      "focusTags": ["整點時鐘", "比多比少", "加法 6+5", "ABC規律"],
+      "coverImage": "lessons/2026-12-18-math-owl-train/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-18-math-owl-train/lesson.json",
       "pageCount": 4
     }
   ]
