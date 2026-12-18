@@ -1,0 +1,66 @@
+name: Validate & Auto-Merge Daily Lessons
+
+on:
+  pull_request:
+    branches: ["main"]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: auto-merge-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-auto-merge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR merge commit
+        uses: actions/checkout@v4
+
+      - name: Validate all lessons
+        run: python3 scripts/validate_lessons.py
+
+      - name: Check lessons-only allowlist & auto-merge
+        if: >-
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          startsWith(github.head_ref, 'lessons/') &&
+          !github.event.pull_request.draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          FILES=$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/files" --jq '.[].filename')
+          if [ -z "$FILES" ]; then
+            echo "::error::No changed files detected in PR #${PR_NUMBER}."
+            exit 1
+          fi
+
+          while IFS= read -r file; do
+            if [[ "$file" != lessons/* ]]; then
+              echo "::error::Refusing auto-merge because file outside lessons/ was modified: ${file}"
+              exit 1
+            fi
+          done <<< "$FILES"
+
+          echo "Verified all changed files are strictly within lessons/:"
+          echo "$FILES"
+
+          gh pr merge "${PR_NUMBER}" \
+            --repo "${REPO}" \
+            --squash \
+            --delete-branch
+
+          sleep 2
+
+          # GITHUB_TOKEN merges do not trigger on: push workflows,
+          # so dispatch deploy-pages.yml explicitly on main.
+          gh workflow run deploy-pages.yml \
+            --repo "${REPO}" \
+            --ref main
