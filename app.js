@@ -98,6 +98,7 @@ const state = {
   geminiThinkingModeCache: {},
   geminiLastLatencyMs: 0,
   geminiNeedsSpeedUpgrade: false,
+  geminiSessionSeq: 0,
 };
 
 // DOM Elements
@@ -710,8 +711,8 @@ function buildGeminiGenerationConfig(model, thinkingMode, isProbe = false) {
     config.maxOutputTokens = isProbe ? 32 : 160;
     config.thinkingConfig = { thinkingLevel: "MINIMAL" };
   } else if (thinkingMode === "low") {
-    // Thinking tokens share maxOutputTokens, so leave headroom to avoid empty MAX_TOKENS truncation
-    config.maxOutputTokens = isProbe ? 256 : 512;
+    // Thinking tokens share maxOutputTokens, so give generous ceiling to prevent empty MAX_TOKENS truncation
+    config.maxOutputTokens = isProbe ? 512 : 1024;
     config.thinkingConfig = { thinkingLevel: "LOW" };
   } else {
     config.maxOutputTokens = isProbe ? 32 : 160;
@@ -722,9 +723,7 @@ function buildGeminiGenerationConfig(model, thinkingMode, isProbe = false) {
 
 function isGeminiThinkingConfigError(status, apiMsg) {
   if (status !== 400) return false;
-  return /thinking|thinking_?level|thinking_?budget|thinking_?config|invalid_?argument/i.test(
-    String(apiMsg || "")
-  );
+  return /thinking(?:_?(?:level|budget|config))?/i.test(String(apiMsg || ""));
 }
 
 async function fetchWithTimeout(url, options, timeoutMs) {
@@ -814,6 +813,7 @@ function rankGeminiFlashModels(modelsList) {
     const v = parseGeminiModelVersion(name);
     if (v > maxFlashVer) maxFlashVer = v;
   }
+  const maxMajorGen = Math.max(Math.floor(maxFlashVer / 100), 3);
 
   const scoreModel = (name) => {
     const lower = name.toLowerCase();
@@ -821,8 +821,9 @@ function rankGeminiFlashModels(modelsList) {
     const isFlash8b = /flash-8b/.test(lower);
     const isLatestAlias = /^gemini-flash(?:-lite)?-latest$/.test(lower);
     let ver = parseGeminiModelVersion(lower);
+    const majorGen = isLatestAlias ? maxMajorGen : Math.floor(ver / 100);
     if (isLatestAlias) {
-      // Rank *-latest right near the newest active Gemini 3+ Flash version
+      // Rank *-latest right near the newest active Flash version within the latest generation
       ver = Math.max(maxFlashVer - 0.5, 300);
     }
     const stability = /\bexp\b|-exp\b/.test(lower)
@@ -830,10 +831,10 @@ function rankGeminiFlashModels(modelsList) {
       : /\bpreview\b|-preview\b/.test(lower)
       ? 1
       : 2;
-    // Prefer ultra-low-latency Flash-Lite models for short kids' speech transcription
+    // Within the same major generation and stability tier, prefer low-latency Flash-Lite over standard Flash
     const speedTier = isFlashLite ? 2 : isFlash8b ? 0 : 1;
     const canonical = /-\d{3,}$|-\d{2}-\d{4}$|-\d{4}-\d{2}/.test(lower) ? 0 : 1;
-    return [speedTier, stability, ver, canonical];
+    return [majorGen, stability, speedTier, ver, canonical];
   };
 
   const compareByScore = (a, b) => {
@@ -906,12 +907,21 @@ async function probeWorkingGeminiModel(apiKey, candidates) {
   let lastError = "";
 
   for (const model of toTest) {
-    const attempt = await requestGeminiGenerateContent(
-      model,
-      apiKey,
-      [{ parts: [{ text: "Hi" }] }],
-      { isProbe: true, timeoutMs: 10000 }
-    );
+    let attempt;
+    try {
+      attempt = await requestGeminiGenerateContent(
+        model,
+        apiKey,
+        [{ parts: [{ text: "Hi" }] }],
+        { isProbe: true, timeoutMs: 10000 }
+      );
+    } catch (err) {
+      lastError =
+        err?.name === "AbortError"
+          ? "模型連線逾時，請確認網路後再試"
+          : err?.message || "網路連線失敗";
+      continue;
+    }
     if (attempt?.ok) {
       return model;
     }
@@ -948,9 +958,29 @@ async function probeWorkingGeminiModel(apiKey, candidates) {
 async function maybeUpgradeGeminiModelForSpeed() {
   if (!state.geminiNeedsSpeedUpgrade || !shouldUseGemini()) return;
   state.geminiNeedsSpeedUpgrade = false;
+  const keySnapshot = state.geminiApiKey;
+  const sessionSeq = state.geminiSessionSeq;
   try {
-    const candidates = await fetchRankedGeminiModels(state.geminiApiKey);
-    const fastModel = await probeWorkingGeminiModel(state.geminiApiKey, candidates);
+    const candidates = await fetchRankedGeminiModels(keySnapshot);
+    if (
+      state.geminiSessionSeq !== sessionSeq ||
+      state.geminiApiKey !== keySnapshot ||
+      !state.geminiKeyVerified ||
+      state.geminiVerifying ||
+      !shouldUseGemini()
+    ) {
+      return;
+    }
+    const fastModel = await probeWorkingGeminiModel(keySnapshot, candidates);
+    if (
+      state.geminiSessionSeq !== sessionSeq ||
+      state.geminiApiKey !== keySnapshot ||
+      !state.geminiKeyVerified ||
+      state.geminiVerifying ||
+      !shouldUseGemini()
+    ) {
+      return;
+    }
     if (fastModel && fastModel !== state.geminiModel) {
       state.geminiModel = fastModel;
     }
@@ -972,6 +1002,7 @@ async function validateAndSaveGeminiKey(rawKey) {
 
   const key = String(rawKey || "").trim();
   if (!key) {
+    state.geminiSessionSeq += 1;
     state.geminiApiKey = "";
     state.geminiKeyVerified = false;
     state.geminiLastError = "請先填入 Google Gemini API Key";
@@ -982,6 +1013,7 @@ async function validateAndSaveGeminiKey(rawKey) {
   }
 
   if (!isValidGeminiKeySyntax(key)) {
+    state.geminiSessionSeq += 1;
     state.geminiApiKey = "";
     state.geminiKeyVerified = false;
     state.geminiLastError = "API Key 格式不正確（不可包含空白或中文字元，請完整複製金鑰）";
@@ -991,6 +1023,7 @@ async function validateAndSaveGeminiKey(rawKey) {
     return false;
   }
 
+  const sessionSeq = ++state.geminiSessionSeq;
   state.geminiVerifying = true;
   state.geminiLastError = "";
   updateSttStatusUI();
@@ -998,9 +1031,11 @@ async function validateAndSaveGeminiKey(rawKey) {
   try {
     const candidates = await fetchRankedGeminiModels(key);
     const pickedModel = await probeWorkingGeminiModel(key, candidates);
+    if (state.geminiSessionSeq !== sessionSeq) return false;
     state.geminiApiKey = key;
     state.geminiKeyVerified = true;
     state.geminiModel = pickedModel;
+    state.geminiNeedsSpeedUpgrade = false;
     state.geminiLastError = "";
     state.sttMode = "gemini";
     state.showGeminiKeyPanel = true;
@@ -1011,9 +1046,13 @@ async function validateAndSaveGeminiKey(rawKey) {
     showToast(`✅ Gemini API Key 驗證成功！已自動啟用最新可用模型（${pickedModel}）`, 3800);
     return true;
   } catch (err) {
+    if (state.geminiSessionSeq !== sessionSeq) return false;
     state.geminiApiKey = "";
     state.geminiKeyVerified = false;
-    state.geminiLastError = err?.message || "無法連線驗證 API Key";
+    state.geminiLastError =
+      err?.name === "AbortError"
+        ? "驗證連線逾時，請確認網路後再試一次"
+        : err?.message || "無法連線驗證 API Key";
     if (state.sttMode === "gemini") {
       state.sttMode = "auto";
       if (els.sttEngineSelect) els.sttEngineSelect.value = "auto";
@@ -1023,15 +1062,19 @@ async function validateAndSaveGeminiKey(rawKey) {
     showToast(`❌ 驗證失敗：${state.geminiLastError}`, 4200);
     return false;
   } finally {
-    state.geminiVerifying = false;
-    updateSttStatusUI();
+    if (state.geminiSessionSeq === sessionSeq) {
+      state.geminiVerifying = false;
+      updateSttStatusUI();
+    }
   }
 }
 
 function clearGeminiKey() {
+  state.geminiSessionSeq += 1;
   state.geminiApiKey = "";
   state.geminiKeyVerified = false;
   state.geminiModel = "";
+  state.geminiVerifying = false;
   state.geminiLastError = "";
   state.geminiThinkingModeCache = {};
   state.geminiLastLatencyMs = 0;
@@ -1125,11 +1168,14 @@ async function transcribeRecordingWithGemini(sentenceId, blob, jobId) {
     let result = null;
     let usedModel = isSupportedGemini3OrNewerModel(state.geminiModel) ? state.geminiModel : "";
 
+    const keySnapshot = state.geminiApiKey;
+    const sessionSeq = state.geminiSessionSeq;
+
     if (usedModel) {
       triedModels.add(usedModel);
       result = await requestGeminiTranscription(
         usedModel,
-        state.geminiApiKey,
+        keySnapshot,
         promptText,
         mimeType,
         base64Audio
@@ -1145,18 +1191,29 @@ async function transcribeRecordingWithGemini(sentenceId, blob, jobId) {
         : "🔄 正在自動偵測最新高速 Gemini Flash 模型…";
       refreshTranscriptInPlace(sentenceId);
 
-      const candidates = await fetchRankedGeminiModels(state.geminiApiKey);
+      const candidates = await fetchRankedGeminiModels(keySnapshot);
       let switchedModel = "";
       for (const candidate of candidates.slice(0, 6)) {
         if (triedModels.has(candidate)) continue;
         triedModels.add(candidate);
-        const attempt = await requestGeminiTranscription(
-          candidate,
-          state.geminiApiKey,
-          promptText,
-          mimeType,
-          base64Audio
-        );
+        let attempt;
+        try {
+          attempt = await requestGeminiTranscription(
+            candidate,
+            keySnapshot,
+            promptText,
+            mimeType,
+            base64Audio
+          );
+        } catch (err) {
+          result = {
+            ok: false,
+            status: 0,
+            data: {},
+            apiMsg: err?.name === "AbortError" ? "連線逾時，請再試一次" : err?.message || "網路連線失敗",
+          };
+          continue;
+        }
         result = attempt;
         usedModel = candidate;
         if (attempt.ok) {
@@ -1168,7 +1225,12 @@ async function transcribeRecordingWithGemini(sentenceId, blob, jobId) {
         }
       }
 
-      if (switchedModel) {
+      if (
+        switchedModel &&
+        state.geminiSessionSeq === sessionSeq &&
+        state.geminiApiKey === keySnapshot &&
+        state.geminiKeyVerified
+      ) {
         state.geminiModel = switchedModel;
         saveGeminiKeyRecord();
         updateSttStatusUI();
@@ -1876,7 +1938,9 @@ async function toggleRecording(sentence, cardEl) {
     };
 
     recorder.onstop = () => {
-      const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      const blobType =
+        recorder.mimeType || chunks.find((c) => c && c.type)?.type || "audio/webm";
+      const blob = new Blob(chunks, { type: blobType });
       if (state.recordings[sentence.id]?.url) {
         URL.revokeObjectURL(state.recordings[sentence.id].url);
       }
