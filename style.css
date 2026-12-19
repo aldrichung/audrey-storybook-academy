@@ -176,8 +176,33 @@ body {
   min-width: 240px;
 }
 
+.stt-status-line {
+  width: 100%;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #5b493e;
+  background: #fff6e8;
+  border: 1.5px solid #f2dcc0;
+  border-radius: 10px;
+  padding: 7px 12px;
+  line-height: 1.45;
+}
+
+.stt-status-line.is-ready {
+  color: #1f745f;
+  background: #eafaf4;
+  border-color: #a9e5d4;
+}
+
+.stt-status-line.is-error {
+  color: #a13434;
+  background: #fff0f0;
+  border-color: #f4bebe;
+}
+
 .setting-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 

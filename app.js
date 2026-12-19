@@ -16,7 +16,19 @@ const COUNT_WORDS = [
   "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十",
 ];
 
-const IS_ANDROID = /Android/i.test(navigator.userAgent || "");
+function detectAndroidLikeDevice() {
+  const ua = navigator.userAgent || "";
+  const platform = (navigator.userAgentData?.platform || navigator.platform || "").toLowerCase();
+  if (/android/i.test(ua) || platform === "android") return true;
+  // Large Android tablets (>=10") in Chrome/Samsung default desktop mode
+  // send "X11; Linux x86_64" with touch input (maxTouchPoints > 0).
+  if ((/linux/i.test(ua) || platform === "linux") && (navigator.maxTouchPoints || 0) > 0 && !/cros/i.test(ua)) {
+    return true;
+  }
+  return false;
+}
+
+const IS_ANDROID = detectAndroidLikeDevice();
 
 // Global App State
 const state = {
@@ -54,6 +66,7 @@ const state = {
   whisperWorker: null,
   whisperStatus: "idle", // "idle" | "loading" | "ready" | "error"
   whisperLoadPercent: 0,
+  whisperLastError: "",
   whisperJobSeq: 0,
 };
 
@@ -81,6 +94,8 @@ const els = {
   sttEngineSelect: document.getElementById("sttEngineSelect"),
   whisperModelGroup: document.getElementById("whisperModelGroup"),
   whisperModelSelect: document.getElementById("whisperModelSelect"),
+  sttStatusLine: document.getElementById("sttStatusLine"),
+  preloadWhisperBtn: document.getElementById("preloadWhisperBtn"),
   testVoiceBtn: document.getElementById("testVoiceBtn"),
   closeSettingsBtn: document.getElementById("closeSettingsBtn"),
 
@@ -558,32 +573,84 @@ function shouldUseOfflineWhisper() {
   return IS_ANDROID;
 }
 
+function updateSttStatusUI() {
+  const useWhisper = shouldUseOfflineWhisper();
+  if (els.whisperModelGroup) {
+    els.whisperModelGroup.classList.toggle("hidden", !useWhisper);
+  }
+  if (els.preloadWhisperBtn) {
+    els.preloadWhisperBtn.classList.toggle("hidden", !useWhisper);
+    if (state.whisperStatus === "loading") {
+      els.preloadWhisperBtn.disabled = true;
+      els.preloadWhisperBtn.textContent = `⏳ 下載中 (${state.whisperLoadPercent}%)…`;
+    } else if (state.whisperStatus === "ready") {
+      els.preloadWhisperBtn.disabled = false;
+      els.preloadWhisperBtn.textContent = "✅ 離線模型已就緒";
+    } else {
+      els.preloadWhisperBtn.disabled = false;
+      els.preloadWhisperBtn.textContent = "⬇️ 立即下載／測試離線模型";
+    }
+  }
+  if (!els.sttStatusLine) return;
+
+  const deviceTag = IS_ANDROID ? "偵測為 Android 裝置" : "偵測為非 Android 裝置（iOS／電腦）";
+  els.sttStatusLine.classList.remove("is-ready", "is-error");
+
+  if (!useWhisper) {
+    els.sttStatusLine.textContent = `ℹ️ 目前引擎：瀏覽器原生即時辨識（${deviceTag}）`;
+    return;
+  }
+
+  const modelLabel = state.whisperModel.includes("base") ? "Base (75MB)" : "Tiny (41MB)";
+  if (state.whisperStatus === "ready") {
+    els.sttStatusLine.classList.add("is-ready");
+    els.sttStatusLine.textContent = `✅ 目前引擎：離線 Whisper ${modelLabel}（${deviceTag}）— 模型已就緒！`;
+  } else if (state.whisperStatus === "loading") {
+    els.sttStatusLine.textContent = `⏳ 目前引擎：離線 Whisper ${modelLabel}（${deviceTag}）— 正在下載／載入模型 ${state.whisperLoadPercent}%…`;
+  } else if (state.whisperStatus === "error") {
+    els.sttStatusLine.classList.add("is-error");
+    const errSuffix = state.whisperLastError ? `（${state.whisperLastError}）` : "";
+    els.sttStatusLine.textContent = `⚠️ 離線 Whisper 模型載入失敗${errSuffix}，可按下方按鈕重試`;
+  } else {
+    els.sttStatusLine.textContent = `📦 目前引擎：離線 Whisper ${modelLabel}（${deviceTag}）— 將於開始念故事時自動下載並快取`;
+  }
+}
+
 function updateWhisperModelVisibility() {
-  if (!els.whisperModelGroup) return;
-  const show = shouldUseOfflineWhisper();
-  els.whisperModelGroup.classList.toggle("hidden", !show);
+  updateSttStatusUI();
 }
 
 function ensureWhisperWorker() {
   if (state.whisperWorker) return state.whisperWorker;
   if (typeof Worker === "undefined") {
     state.whisperStatus = "error";
+    state.whisperLastError = "瀏覽器不支援 Web Worker";
+    updateSttStatusUI();
     return null;
   }
   try {
-    const worker = new Worker("whisper-worker.js", { type: "module" });
+    const worker = new Worker("whisper-worker.js?v=20261219-2", { type: "module" });
     worker.onmessage = (event) => {
       const msg = event.data || {};
       if (msg.type === "status") {
         state.whisperStatus = msg.status || "idle";
         if (typeof msg.percent === "number") state.whisperLoadPercent = msg.percent;
+        if (msg.status === "error") {
+          state.whisperLastError = msg.message || "模型載入失敗";
+        } else if (msg.status === "ready") {
+          state.whisperLastError = "";
+        }
+        updateSttStatusUI();
         refreshAllPendingTranscripts();
       } else if (msg.type === "progress") {
         state.whisperStatus = "loading";
         if (typeof msg.percent === "number") state.whisperLoadPercent = msg.percent;
+        updateSttStatusUI();
         refreshAllPendingTranscripts();
       } else if (msg.type === "transcribing") {
         state.whisperStatus = "ready";
+        state.whisperLastError = "";
+        updateSttStatusUI();
         const rec = state.recordings[msg.sentenceId];
         if (rec && rec.jobId === msg.id) {
           rec.status = "transcribing";
@@ -597,6 +664,7 @@ function ensureWhisperWorker() {
           refreshTranscriptInPlace(msg.sentenceId);
         }
       } else if (msg.type === "error") {
+        state.whisperLastError = msg.message || "辨識發生錯誤";
         if (msg.sentenceId) {
           const rec = state.recordings[msg.sentenceId];
           if (rec && rec.jobId === msg.id) {
@@ -608,32 +676,40 @@ function ensureWhisperWorker() {
           state.whisperStatus = "error";
           refreshAllPendingTranscripts();
         }
+        updateSttStatusUI();
       }
     };
-    worker.onerror = () => {
+    worker.onerror = (ev) => {
       state.whisperStatus = "error";
+      state.whisperLastError = ev?.message || "Worker 啟動失敗";
+      updateSttStatusUI();
       Object.keys(state.recordings).forEach((sid) => {
         if (state.recordings[sid]?.status === "transcribing") {
           state.recordings[sid].status = "error";
+          state.recordings[sid].errorMsg = state.whisperLastError;
           refreshTranscriptInPlace(sid);
         }
       });
     };
     state.whisperWorker = worker;
     return worker;
-  } catch (_) {
+  } catch (err) {
     state.whisperStatus = "error";
+    state.whisperLastError = err?.message || "無法建立 Worker";
+    updateSttStatusUI();
     return null;
   }
 }
 
-function warmupWhisper() {
+function warmupWhisper(force = false) {
   if (!shouldUseOfflineWhisper()) return;
   const worker = ensureWhisperWorker();
   if (!worker) return;
-  if (state.whisperStatus === "idle" || state.whisperStatus === "error") {
+  if (force || state.whisperStatus === "idle" || state.whisperStatus === "error") {
     state.whisperStatus = "loading";
     state.whisperLoadPercent = 0;
+    state.whisperLastError = "";
+    updateSttStatusUI();
     worker.postMessage({ type: "warmup", modelId: state.whisperModel });
   }
 }
@@ -781,8 +857,9 @@ function buildTranscriptDisplay(rec, charEmoji, charName) {
     };
   }
   if (rec.status === "error") {
+    const detail = rec.errorMsg ? `［${rec.errorMsg}］` : "";
     return {
-      text: `${charEmoji} 離線語音辨識暫時無法連線（沒關係，錄音已經存好，按「🎧 聽我的聲音」一樣可以回放喔！）`,
+      text: `${charEmoji} 離線語音辨識暫時失敗${detail}（沒關係，錄音已經存好，按「🎧 聽我的聲音」一樣可以回放喔！）`,
       extraClass: "is-muted",
     };
   }
@@ -1670,13 +1747,26 @@ if (els.whisperModelSelect) {
       state.whisperModel = val;
       state.whisperStatus = "idle";
       state.whisperLoadPercent = 0;
+      state.whisperLastError = "";
       saveUserSettings();
+      updateSttStatusUI();
       const label = val.includes("base") ? "進階準確版 Base" : "輕量快速版 Tiny";
       showToast(`離線辨識模型已切換為：${label}（下次錄音時載入）`);
       if (shouldUseOfflineWhisper() && state.currentScreen === "story") {
-        warmupWhisper();
+        warmupWhisper(true);
       }
     }
+  });
+}
+
+if (els.preloadWhisperBtn) {
+  els.preloadWhisperBtn.addEventListener("click", () => {
+    if (!shouldUseOfflineWhisper()) {
+      showToast("請先將辨識方式切換為「離線 Whisper」喔！");
+      return;
+    }
+    showToast("開始下載／檢查離線 Whisper 模型…");
+    warmupWhisper(true);
   });
 }
 
