@@ -933,7 +933,7 @@ body {
   align-items: center;
   padding: 3px 3px;
   border-radius: 10px;
-  transition: background-color 0.15s, transform 0.15s;
+  transition: background-color 0.09s ease-out, transform 0.09s ease-out;
   cursor: pointer;
 }
 
