@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-18T14:00:00+08:00",
+  "updatedAt": "2026-12-19T14:40:00+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -90,6 +90,36 @@
       "focusTags": ["整點時鐘", "比多比少", "加法 6+5", "ABC規律"],
       "coverImage": "lessons/2026-12-18-math-owl-train/assets/page1.jpg",
       "dataFile": "lessons/2026-12-18-math-owl-train/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-19-zhuyin-tiaotiao-beach",
+      "date": "2026-12-19",
+      "subject": "zhuyin",
+      "title": "小刺蝟跳跳的海邊尋寶",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🦔 ㄅㄆㄇ注音課",
+      "theme": "海邊撿貝殼尋寶",
+      "mainCharacter": "小刺蝟跳跳",
+      "setting": "金黃陽光與粉彩浪花的海邊沙灘",
+      "focusTags": ["ㄊ", "ㄋ", "ㄍ", "點數 8"],
+      "coverImage": "lessons/2026-12-19-zhuyin-tiaotiao-beach/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-19-zhuyin-tiaotiao-beach/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-19-math-miguo-camping",
+      "date": "2026-12-19",
+      "subject": "math",
+      "title": "小狐狸米果的星空露營",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🦊 趣味數學課",
+      "theme": "星空露營夜",
+      "mainCharacter": "小狐狸米果",
+      "setting": "群山環繞的柔和星空露營草坡",
+      "focusTags": ["圖形辨識", "20以內點數", "減法 10-3", "AABB規律"],
+      "coverImage": "lessons/2026-12-19-math-miguo-camping/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-19-math-miguo-camping/lesson.json",
       "pageCount": 4
     }
   ]
