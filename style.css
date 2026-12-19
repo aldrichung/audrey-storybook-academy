@@ -1102,8 +1102,11 @@ body.hide-zhuyin .zy-bpmf {
   font-weight: 700;
   color: #217a65;
   background: #e9faf4;
-  padding: 7px 12px;
-  border-radius: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .rec-transcript.is-loading {
@@ -1116,6 +1119,77 @@ body.hide-zhuyin .zy-bpmf {
   color: #7c675a;
   background: #f8f1eb;
   font-weight: 600;
+}
+
+.rec-heard-line {
+  line-height: 1.45;
+}
+
+.rec-score-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.rec-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.rec-score-pill.tier-perfect {
+  background: #ffd85c;
+  color: #6b4200;
+}
+
+.rec-score-pill.tier-great {
+  background: #c7f3e4;
+  color: #14634e;
+}
+
+.rec-score-pill.tier-good {
+  background: #ffe8c8;
+  color: #8a4b00;
+}
+
+.rec-score-pill.tier-try {
+  background: #fde3ea;
+  color: #9e2f52;
+}
+
+.rec-char-diff {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+}
+
+.rec-diff-char {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 3px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.rec-diff-char.hit {
+  background: #d2f4e8;
+  color: #166a54;
+}
+
+.rec-diff-char.miss {
+  background: #fff2e0;
+  color: #b46a22;
+  border: 1px dashed #e2ad74;
 }
 
 @keyframes transcriptPulse {
