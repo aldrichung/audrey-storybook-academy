@@ -4,12 +4,11 @@
 const STORAGE_KEY = "audrey_storybook_academy_progress_v1";
 const SETTINGS_KEY = "audrey_storybook_academy_settings_v1";
 const GEMINI_KEY_STORAGE = "audrey_storybook_academy_gemini_v1";
-const GEMINI_SPEED_OPT_VERSION = 2;
+const GEMINI_SPEED_OPT_VERSION = 3;
 const GEMINI_FALLBACK_FLASH_MODELS = [
   "gemini-flash-lite-latest",
   "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
-  "gemini-2.5-flash-lite",
   "gemini-flash-latest",
   "gemini-3.6-flash",
 ];
@@ -657,14 +656,18 @@ function loadSavedGeminiKey() {
     ) {
       state.geminiApiKey = saved.apiKey.trim();
       state.geminiKeyVerified = true;
-      if (typeof saved.model === "string" && saved.model) {
-        state.geminiModel = saved.model;
+      const savedModel = typeof saved.model === "string" ? saved.model.trim() : "";
+      if (savedModel && isSupportedGemini3OrNewerModel(savedModel)) {
+        state.geminiModel = savedModel;
+      } else {
+        // Drop legacy Gemini 1.x/2.x models so we immediately move to Gemini 3+
+        state.geminiModel = "";
       }
-      // Existing users who verified before speed optimization may have a heavier standard
-      // Flash model cached; upgrade silently to a faster Flash-Lite model in the background.
+      // Upgrade silently to the fastest Gemini 3+ Flash-Lite model if missing or older config
       state.geminiNeedsSpeedUpgrade =
-        saved.speedOptVersion !== GEMINI_SPEED_OPT_VERSION &&
-        !/flash-lite/i.test(state.geminiModel || "");
+        !state.geminiModel ||
+        (saved.speedOptVersion !== GEMINI_SPEED_OPT_VERSION &&
+          !/flash-lite/i.test(state.geminiModel));
       if (els.geminiApiKeyInput) {
         els.geminiApiKeyInput.value = state.geminiApiKey;
       }
@@ -678,29 +681,21 @@ function parseGeminiModelVersion(name) {
   return Number(m[1]) * 100 + Number(m[2] || 0);
 }
 
+function isSupportedGemini3OrNewerModel(name) {
+  const lower = String(name || "").toLowerCase();
+  if (/^gemini-flash(?:-lite)?-latest$/.test(lower)) return true;
+  return parseGeminiModelVersion(lower) >= 300;
+}
+
 function getGeminiThinkingPlan(model) {
   const lower = String(model || "").toLowerCase();
   const cached = state.geminiThinkingModeCache[lower];
   const ver = parseGeminiModelVersion(lower);
-  const isLatestAlias = /^gemini-flash(?:-lite)?-latest$/.test(lower);
   const isPro = /(?:^|-)pro(?:-|$)/.test(lower);
 
-  let plan;
-  if (ver > 0 && ver < 205) {
-    // Gemini 1.5 / 2.0 do not accept thinkingConfig
-    plan = ["none"];
-  } else if (ver >= 205 && ver < 300) {
-    // Gemini 2.5 Flash / Flash-Lite: thinkingBudget=0 disables thinking completely
-    plan = isPro ? ["budget128", "low", "none"] : ["budget0", "minimal", "low", "none"];
-  } else if (ver >= 307 || isPro) {
-    // Gemini 3.7+ / 3.8 Flash / Gemini 4 / Pro do not support MINIMAL; LOW is the fastest valid level
-    plan = ["low", "none"];
-  } else if (ver >= 300 || isLatestAlias) {
-    // Gemini 3.0–3.6 Flash, Flash-Lite, and *-latest aliases: try MINIMAL first, auto-fallback to LOW
-    plan = ["minimal", "low", "none"];
-  } else {
-    plan = ["minimal", "low", "none"];
-  }
+  // Gemini 3.7+ / 3.8 Flash / Gemini 4 / Pro do not support MINIMAL; LOW is the fastest valid level.
+  // Gemini 3.0–3.6 Flash, Flash-Lite, and *-latest aliases try MINIMAL first and auto-fallback to LOW.
+  const plan = ver >= 307 || isPro ? ["low", "none"] : ["minimal", "low", "none"];
 
   if (cached && plan.includes(cached)) {
     return [cached, ...plan.filter((m) => m !== cached)];
@@ -709,23 +704,9 @@ function getGeminiThinkingPlan(model) {
 }
 
 function buildGeminiGenerationConfig(model, thinkingMode, isProbe = false) {
-  const lower = String(model || "").toLowerCase();
-  const ver = parseGeminiModelVersion(lower);
-  const isLegacySampling = ver > 0 && ver < 300;
   const config = {};
 
-  // Gemini 3+ deprecates temperature and recommends keeping default 1.0 to avoid looping/slowdowns
-  if (isLegacySampling) {
-    config.temperature = 0;
-  }
-
-  if (thinkingMode === "budget0") {
-    config.maxOutputTokens = isProbe ? 16 : 128;
-    config.thinkingConfig = { thinkingBudget: 0 };
-  } else if (thinkingMode === "budget128") {
-    config.maxOutputTokens = isProbe ? 160 : 256;
-    config.thinkingConfig = { thinkingBudget: 128 };
-  } else if (thinkingMode === "minimal") {
+  if (thinkingMode === "minimal") {
     config.maxOutputTokens = isProbe ? 32 : 160;
     config.thinkingConfig = { thinkingLevel: "MINIMAL" };
   } else if (thinkingMode === "low") {
@@ -817,6 +798,8 @@ function rankGeminiFlashModels(modelsList) {
     }
     const name = String(m.name || "").replace(/^models\//, "").trim();
     if (!name || seen.has(name) || EXCLUDE_RE.test(name)) continue;
+    // Directly skip Gemini 1.x and 2.x models; only use Gemini 3+ and *-latest aliases
+    if (!isSupportedGemini3OrNewerModel(name)) continue;
     seen.add(name);
     validNames.push(name);
   }
@@ -839,8 +822,8 @@ function rankGeminiFlashModels(modelsList) {
     const isLatestAlias = /^gemini-flash(?:-lite)?-latest$/.test(lower);
     let ver = parseGeminiModelVersion(lower);
     if (isLatestAlias) {
-      // Rank *-latest right near the newest active Flash version and above older 2.x models
-      ver = Math.max(maxFlashVer - 0.5, 299);
+      // Rank *-latest right near the newest active Gemini 3+ Flash version
+      ver = Math.max(maxFlashVer - 0.5, 300);
     }
     const stability = /\bexp\b|-exp\b/.test(lower)
       ? 0
@@ -1140,7 +1123,7 @@ async function transcribeRecordingWithGemini(sentenceId, blob, jobId) {
 
     const triedModels = new Set();
     let result = null;
-    let usedModel = state.geminiModel || "";
+    let usedModel = isSupportedGemini3OrNewerModel(state.geminiModel) ? state.geminiModel : "";
 
     if (usedModel) {
       triedModels.add(usedModel);
