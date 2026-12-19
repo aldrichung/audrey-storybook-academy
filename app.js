@@ -632,6 +632,11 @@ function saveGeminiKeyRecord() {
   } catch (_) {}
 }
 
+function isValidGeminiKeySyntax(raw) {
+  const key = String(raw || "").trim();
+  return key.length >= 16 && /^[\x21-\x7E]+$/.test(key);
+}
+
 function loadSavedGeminiKey() {
   if (!isAuthorizedAppHost()) return;
   try {
@@ -641,7 +646,7 @@ function loadSavedGeminiKey() {
     if (
       saved &&
       typeof saved.apiKey === "string" &&
-      /^AIza[0-9A-Za-z_-]{20,}$/.test(saved.apiKey.trim()) &&
+      isValidGeminiKeySyntax(saved.apiKey) &&
       saved.verified === true
     ) {
       state.geminiApiKey = saved.apiKey.trim();
@@ -694,13 +699,13 @@ async function validateAndSaveGeminiKey(rawKey) {
     return false;
   }
 
-  if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(key)) {
+  if (!isValidGeminiKeySyntax(key)) {
     state.geminiApiKey = "";
     state.geminiKeyVerified = false;
-    state.geminiLastError = "API Key 格式不正確（應為 AIza 開頭的 Google API Key）";
+    state.geminiLastError = "API Key 格式不正確（不可包含空白或中文字元，請完整複製金鑰）";
     saveGeminiKeyRecord();
     updateSttStatusUI();
-    showToast("API Key 格式不正確（應為 AIza 開頭）！", 3500);
+    showToast("API Key 格式不正確，請確認已完整複製！", 3500);
     return false;
   }
 
