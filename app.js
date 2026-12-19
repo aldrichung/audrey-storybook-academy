@@ -3,6 +3,8 @@
 
 const STORAGE_KEY = "audrey_storybook_academy_progress_v1";
 const SETTINGS_KEY = "audrey_storybook_academy_settings_v1";
+const TTS_CALIBRATION_KEY = "audrey_storybook_academy_tts_cal_v1";
+const DEFAULT_TTS_BASE_MS = 235;
 const GEMINI_KEY_STORAGE = "audrey_storybook_academy_gemini_v1";
 const GEMINI_SPEED_OPT_VERSION = 3;
 const GEMINI_FALLBACK_FLASH_MODELS = [
@@ -80,6 +82,10 @@ const state = {
   autoStopTimer: null,
   recordTickInterval: null,
   highlightTimers: [],
+  activeUtterance: null,
+  speakSeq: 0,
+  readPageTimer: null,
+  ttsCalibration: {},
   currentAudioEl: null,
   sfxCtx: null,
   // Offline Whisper Web Worker state
@@ -412,6 +418,12 @@ if ("speechSynthesis" in window) {
 }
 
 function stopSpeaking() {
+  state.speakSeq += 1;
+  state.activeUtterance = null;
+  if (state.readPageTimer) {
+    clearTimeout(state.readPageTimer);
+    state.readPageTimer = null;
+  }
   clearHighlightTimers();
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
@@ -425,12 +437,13 @@ function clearHighlightTimers() {
   state.highlightTimers = [];
 }
 
-function speakText(text, { onStart, onEnd, rateOverride } = {}) {
+function speakText(text, { onStart, onBoundary, onEnd, rateOverride } = {}) {
   if (!("speechSynthesis" in window)) {
     showToast("這個瀏覽器不支援語音朗讀喔！");
-    if (onEnd) onEnd();
+    if (onEnd) onEnd({ isError: true });
     return;
   }
+  const seq = ++state.speakSeq;
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = "zh-TW";
@@ -440,11 +453,29 @@ function speakText(text, { onStart, onEnd, rateOverride } = {}) {
   const voice = state.voices.find((v) => v.voiceURI === state.selectedVoiceURI);
   if (voice) utter.voice = voice;
 
-  if (onStart) utter.onstart = onStart;
-  if (onEnd) {
-    utter.onend = onEnd;
-    utter.onerror = onEnd;
+  // Retain reference to prevent premature GC in Chrome/Safari while speaking
+  state.activeUtterance = utter;
+
+  utter.onstart = (ev) => {
+    if (seq !== state.speakSeq) return;
+    if (onStart) onStart(ev);
+  };
+  if (onBoundary) {
+    utter.onboundary = (ev) => {
+      if (seq !== state.speakSeq) return;
+      onBoundary(ev);
+    };
   }
+  utter.onend = (ev) => {
+    if (seq !== state.speakSeq) return;
+    state.activeUtterance = null;
+    if (onEnd) onEnd({ isError: false, event: ev });
+  };
+  utter.onerror = (ev) => {
+    if (seq !== state.speakSeq) return;
+    state.activeUtterance = null;
+    if (onEnd) onEnd({ isError: true, error: ev?.error, event: ev });
+  };
   window.speechSynthesis.speak(utter);
 }
 
@@ -513,6 +544,7 @@ function buildZhuyinEl(item, idx) {
   unit.appendChild(bpmf);
 
   unit.addEventListener("click", () => {
+    stopSpeaking();
     playPopSfx(idx);
     unit.classList.add("highlight");
     speakText(item.c, {
@@ -568,33 +600,235 @@ function getPraiseLine() {
 }
 
 /* ========================
-   Karaoke Sentence Reading
+   Karaoke Sentence Reading (onboundary + Adaptive Prosody Sync)
    ======================== */
+function loadTtsCalibration() {
+  try {
+    const raw = localStorage.getItem(TTS_CALIBRATION_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveTtsCalibration() {
+  try {
+    const entries = Object.entries(state.ttsCalibration || {});
+    const trimmed = entries.length > 40 ? Object.fromEntries(entries.slice(-40)) : state.ttsCalibration;
+    localStorage.setItem(TTS_CALIBRATION_KEY, JSON.stringify(trimmed));
+  } catch (_) {}
+}
+
+function getTtsVoiceKey() {
+  return state.selectedVoiceURI || "default";
+}
+
+function getCalibratedMsPerWeight(voiceKey, rate) {
+  const safeRate = Math.max(0.5, Math.min(2.0, Number(rate) || 0.85));
+  const rateBucket = safeRate.toFixed(2);
+  const cal = state.ttsCalibration || {};
+  const exact = Number(cal[`${voiceKey}::${rateBucket}`]);
+  if (Number.isFinite(exact) && exact >= 100 && exact <= 850) {
+    return exact;
+  }
+  const base = Number(cal[`${voiceKey}::base`]);
+  const effectiveBase =
+    Number.isFinite(base) && base >= 120 && base <= 500 ? base : DEFAULT_TTS_BASE_MS;
+  // Most OS TTS engines scale slightly sub-linearly with utterance.rate
+  return effectiveBase / Math.pow(safeRate, 0.92);
+}
+
+function recordTtsCalibration(voiceKey, rate, measuredMsPerWeight) {
+  if (!Number.isFinite(measuredMsPerWeight)) return;
+  const clamped = Math.min(750, Math.max(110, measuredMsPerWeight));
+  const safeRate = Math.max(0.5, Math.min(2.0, Number(rate) || 0.85));
+  const rateBucket = safeRate.toFixed(2);
+  if (!state.ttsCalibration || typeof state.ttsCalibration !== "object") {
+    state.ttsCalibration = {};
+  }
+
+  const exactKey = `${voiceKey}::${rateBucket}`;
+  const prevExact = Number(state.ttsCalibration[exactKey]);
+  state.ttsCalibration[exactKey] = Math.round(
+    Number.isFinite(prevExact) ? prevExact * 0.4 + clamped * 0.6 : clamped
+  );
+
+  const baseKey = `${voiceKey}::base`;
+  const normalizedBase = Math.min(480, Math.max(130, clamped * Math.pow(safeRate, 0.92)));
+  const prevBase = Number(state.ttsCalibration[baseKey]);
+  state.ttsCalibration[baseKey] = Math.round(
+    Number.isFinite(prevBase) ? prevBase * 0.45 + normalizedBase * 0.55 : normalizedBase
+  );
+
+  saveTtsCalibration();
+}
+
+function getPunctuationPauseWeight(ch) {
+  if (/[。！？；.!?]/.test(ch)) return 1.45;
+  if (/[，,]/.test(ch)) return 1.2;
+  if (ch === "、") return 0.7;
+  if (/[\s「」『』（）()：:]/.test(ch)) return 0.15;
+  return 0.4;
+}
+
+function buildSentenceTimingPlan(sentence, units) {
+  const chars = Array.isArray(sentence?.chars) ? sentence.chars : [];
+  const unitByCharIdx = new Map();
+  units.forEach((u) => {
+    const idx = Number(u.dataset?.charIndex);
+    if (Number.isFinite(idx)) unitByCharIdx.set(idx, u);
+  });
+
+  let lastSpokenIdx = -1;
+  for (let i = chars.length - 1; i >= 0; i--) {
+    if (chars[i]?.z) {
+      lastSpokenIdx = i;
+      break;
+    }
+  }
+
+  const entries = [];
+  let textOffset = 0;
+  let cumWeight = 0;
+
+  chars.forEach((item, idx) => {
+    const ch = String(item?.c || "");
+    const len = ch.length;
+    const textStart = textOffset;
+    const textEnd = textOffset + len;
+    textOffset = textEnd;
+
+    if (item?.z) {
+      // Neutral-tone characters (e.g., 的/了/著/子/個) are naturally pronounced slightly faster
+      const weight = String(item.z).startsWith("˙") ? 0.8 : 1.0;
+      const el = unitByCharIdx.get(idx) || null;
+      if (el) {
+        entries.push({
+          el,
+          charIdx: idx,
+          textStart,
+          textEnd,
+          startWeight: cumWeight,
+          weight,
+        });
+      }
+      cumWeight += weight;
+    } else if (idx < lastSpokenIdx) {
+      // Only mid-sentence punctuation adds pause time before the next spoken character
+      cumWeight += getPunctuationPauseWeight(ch);
+    }
+  });
+
+  return { entries, totalWeight: cumWeight };
+}
+
 function readSentenceWithHighlight(sentence, cardEl, onFinish) {
   stopSpeaking();
   cardEl.classList.add("speaking");
 
   const units = Array.from(cardEl.querySelectorAll(".zy-unit"));
-  const msPerChar = Math.round(330 / state.rate);
+  const { entries, totalWeight } = buildSentenceTimingPlan(sentence, units);
+  const voiceKey = getTtsVoiceKey();
+  const effectiveRate = state.rate;
+  let currentMsPerWeight = getCalibratedMsPerWeight(voiceKey, effectiveRate);
 
-  const scheduleHighlight = () => {
+  let startedAt = 0;
+  let activeIdx = -1;
+  let boundaryHits = 0;
+  let lastBoundary = null;
+  let finished = false;
+
+  const nowMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
+  const setActiveUnit = (idx) => {
+    if (idx === activeIdx) return;
+    if (activeIdx >= 0 && entries[activeIdx]?.el) {
+      entries[activeIdx].el.classList.remove("highlight");
+    }
+    if (idx >= 0 && idx < entries.length && entries[idx]?.el) {
+      entries[idx].el.classList.add("highlight");
+      activeIdx = idx;
+    } else {
+      activeIdx = -1;
+    }
+  };
+
+  const scheduleFrom = (fromIdx, msPerWeight, leadInMs = 0) => {
     clearHighlightTimers();
-    units.forEach((u, i) => {
-      const tid = setTimeout(() => {
-        units.forEach((x) => x.classList.remove("highlight"));
-        u.classList.add("highlight");
-      }, i * msPerChar);
+    if (fromIdx < 0 || fromIdx >= entries.length) return;
+
+    const baseWeight = entries[fromIdx].startWeight;
+    if (leadInMs <= 0) {
+      setActiveUnit(fromIdx);
+    } else {
+      const firstTid = setTimeout(() => setActiveUnit(fromIdx), Math.round(leadInMs));
+      state.highlightTimers.push(firstTid);
+    }
+
+    for (let k = fromIdx + 1; k < entries.length; k++) {
+      const relWeight = entries[k].startWeight - baseWeight;
+      const delay = Math.max(25, Math.round(leadInMs + relWeight * msPerWeight));
+      const tid = setTimeout(() => setActiveUnit(k), delay);
       state.highlightTimers.push(tid);
-    });
+    }
   };
 
   speakText(sentence.text, {
-    onStart: scheduleHighlight,
-    onEnd: () => {
+    onStart: () => {
+      if (!startedAt) startedAt = nowMs();
+      if (boundaryHits === 0 && entries.length > 0) {
+        // Slight onset lead-in matches real browser audio output start
+        scheduleFrom(0, currentMsPerWeight, IS_ANDROID ? 50 : 35);
+      }
+    },
+    onBoundary: (ev) => {
+      if (ev?.name && ev.name !== "word") return;
+      const ci = typeof ev?.charIndex === "number" ? ev.charIndex : -1;
+      if (ci < 0 || entries.length === 0) return;
+
+      const uIdx = entries.findIndex((entry) => entry.textEnd > ci);
+      if (uIdx < 0 || uIdx < activeIdx) return;
+
+      const now = nowMs();
+      if (!startedAt) startedAt = now;
+      boundaryHits += 1;
+
+      if (lastBoundary) {
+        const dWeight = entries[uIdx].startWeight - lastBoundary.startWeight;
+        const dMs = now - lastBoundary.time;
+        if (dWeight >= 1 && dMs >= 80) {
+          const liveRate = Math.min(700, Math.max(110, dMs / dWeight));
+          currentMsPerWeight = currentMsPerWeight * 0.35 + liveRate * 0.65;
+        }
+      }
+      lastBoundary = { time: now, startWeight: entries[uIdx].startWeight };
+
+      // Snap immediately to real spoken word and sub-step smoothly through multi-char words
+      scheduleFrom(uIdx, currentMsPerWeight, 0);
+    },
+    onEnd: (info) => {
+      if (finished) return;
+      finished = true;
       clearHighlightTimers();
       cardEl.classList.remove("speaking");
       units.forEach((x) => x.classList.remove("highlight"));
-      if (onFinish) onFinish();
+
+      if (!info?.isError && startedAt > 0 && totalWeight >= 4) {
+        const elapsed = nowMs() - startedAt;
+        if (boundaryHits >= 2) {
+          // Observed real word-boundary cadence is immune to leading/trailing silence
+          recordTtsCalibration(voiceKey, effectiveRate, currentMsPerWeight);
+        } else {
+          const padMs = IS_ANDROID ? 220 : 170;
+          if (elapsed >= 350 && elapsed - padMs > 200) {
+            recordTtsCalibration(voiceKey, effectiveRate, (elapsed - padMs) / totalWeight);
+          }
+        }
+      }
+
+      if (!info?.isError && onFinish) onFinish();
     },
   });
 }
@@ -2668,11 +2902,14 @@ els.readWholePageBtn.addEventListener("click", () => {
   const cards = Array.from(els.sentencesList.querySelectorAll(".sentence-card"));
   let idx = 0;
   function next() {
+    state.readPageTimer = null;
     if (idx >= page.sentences.length) return;
     const s = page.sentences[idx];
     const c = cards[idx];
     idx++;
-    readSentenceWithHighlight(s, c, () => setTimeout(next, 350));
+    readSentenceWithHighlight(s, c, () => {
+      state.readPageTimer = setTimeout(next, 350);
+    });
   }
   next();
 });
@@ -2827,6 +3064,7 @@ if (els.preloadWhisperBtn) {
 }
 
 function loadUserSettings() {
+  state.ttsCalibration = loadTtsCalibration();
   loadSavedGeminiKey();
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
