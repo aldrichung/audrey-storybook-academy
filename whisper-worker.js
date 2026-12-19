@@ -1,7 +1,10 @@
 // Offline Whisper Speech-to-Text Web Worker for Android (and optional manual mode)
 // Uses Transformers.js v3 (ONNX Runtime Web / WASM) + OpenCC (Simplified -> Traditional TW)
 
-const TRANSFORMERS_CDN = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1";
+const TRANSFORMERS_CDNS = [
+  "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3",
+  "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/+esm",
+];
 const OPENCC_CDN = "https://cdn.jsdelivr.net/npm/opencc-js@1.4.2/dist/esm/full.js";
 
 const DEFAULT_MODEL = "Xenova/whisper-tiny";
@@ -27,6 +30,21 @@ let currentModelId = null;
 let transcriberPromise = null;
 let openccConverterPromise = null;
 let queue = Promise.resolve();
+
+async function loadTransformersModule() {
+  let lastErr = null;
+  for (const url of TRANSFORMERS_CDNS) {
+    try {
+      const mod = await import(url);
+      if (mod && typeof mod.pipeline === "function") {
+        return mod;
+      }
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error("無法載入 Transformers.js CDN");
+}
 
 async function getToTraditionalConverter() {
   if (!openccConverterPromise) {
@@ -63,9 +81,9 @@ async function getTranscriber(modelId) {
 
   currentModelId = targetModel;
   transcriberPromise = (async () => {
-    self.postMessage({ type: "status", status: "loading", modelId: targetModel, percent: 0 });
+    self.postMessage({ type: "status", status: "loading", modelId: targetModel, percent: 1 });
 
-    const { pipeline, env } = await import(TRANSFORMERS_CDN);
+    const { pipeline, env } = await loadTransformersModule();
     env.allowLocalModels = false;
     env.useBrowserCache = true;
     if (!self.crossOriginIsolated && env.backends?.onnx?.wasm) {

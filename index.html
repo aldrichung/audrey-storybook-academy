@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Audrey繪本學堂｜5～6歲每日注音與數學有聲繪本</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=20261219-2" />
 </head>
 <body>
   <!-- Top Header Bar -->
@@ -73,7 +73,9 @@
           <option value="Xenova/whisper-base">進階準確版 Base（約 75MB，較準稍慢）</option>
         </select>
       </div>
+      <div class="stt-status-line" id="sttStatusLine">偵測辨識引擎中…</div>
       <div class="setting-actions">
+        <button class="mini-btn" id="preloadWhisperBtn" type="button">⬇️ 立即下載／測試離線模型</button>
         <button class="mini-btn" id="testVoiceBtn" type="button">🔊 試聽聲音</button>
         <button class="mini-btn secondary" id="closeSettingsBtn" type="button">完成</button>
       </div>
@@ -261,6 +263,6 @@
   <!-- Toast Banner -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=20261219-2"></script>
 </body>
 </html>
