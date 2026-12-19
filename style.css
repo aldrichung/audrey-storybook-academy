@@ -200,6 +200,53 @@ body {
   border-color: #f4bebe;
 }
 
+.gemini-key-group {
+  width: 100%;
+  background: #fffaf4;
+  border: 2px dashed #ecc9a8;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.gemini-key-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.gemini-key-input {
+  flex: 1 1 220px;
+  min-width: 180px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 2px solid #e7cfb8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88rem;
+  background: #fff;
+  color: var(--ink);
+}
+
+.gemini-key-input:focus {
+  outline: none;
+  border-color: var(--coral);
+}
+
+.gemini-key-hint {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #826a5c;
+  line-height: 1.45;
+}
+
+.gemini-key-hint code {
+  background: #f5e6d6;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.76rem;
+}
+
 .setting-actions {
   display: flex;
   flex-wrap: wrap;

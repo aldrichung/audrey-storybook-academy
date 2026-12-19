@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Audrey繪本學堂｜5～6歲每日注音與數學有聲繪本</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>" />
-  <link rel="stylesheet" href="style.css?v=20261219-2" />
+  <link rel="stylesheet" href="style.css?v=20261219-3" />
 </head>
 <body>
   <!-- Top Header Bar -->
@@ -62,9 +62,28 @@
         <label for="sttEngineSelect">🧠 跟讀語音辨識方式：</label>
         <select id="sttEngineSelect">
           <option value="auto" selected>自動（Android 離線 Whisper・iOS/電腦原生）</option>
+          <option value="gemini">Google Gemini 雲端辨識（最準，需驗證 API Key）</option>
           <option value="whisper">一律使用離線 Whisper（先錄音再辨識）</option>
           <option value="native">瀏覽器原生即時辨識（不下載模型）</option>
         </select>
+      </div>
+      <div class="setting-group gemini-key-group" id="geminiKeyGroup">
+        <label for="geminiApiKeyInput">🔑 Google Gemini API Key（僅存於本裝置本網站，需驗證通過才可啟用）：</label>
+        <div class="gemini-key-row">
+          <input
+            id="geminiApiKeyInput"
+            class="gemini-key-input"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="貼上 AIza... 開頭的 Gemini API Key"
+          />
+          <button class="mini-btn" id="verifyGeminiKeyBtn" type="button">✅ 驗證並啟用</button>
+          <button class="mini-btn secondary" id="clearGeminiKeyBtn" type="button">🗑️ 清除 Key</button>
+        </div>
+        <p class="gemini-key-hint">
+          🔒 本網站程式僅允許於 <code>aldrichung.github.io</code> 與本機使用此 Key；強烈建議於 Google Cloud Console 將該 Key 設定「網站限制（HTTP referrers）」為 <code>https://aldrichung.github.io/*</code>，確保外部網站無法盜用。
+        </p>
       </div>
       <div class="setting-group" id="whisperModelGroup">
         <label for="whisperModelSelect">📦 離線 Whisper 模型（首次下載後自動快取）：</label>
@@ -263,6 +282,6 @@
   <!-- Toast Banner -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="app.js?v=20261219-2"></script>
+  <script src="app.js?v=20261219-3"></script>
 </body>
 </html>
