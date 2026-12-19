@@ -1034,6 +1034,23 @@ body.hide-zhuyin .zy-bpmf {
   border-radius: 10px;
 }
 
+.rec-transcript.is-loading {
+  color: #8a5600;
+  background: #fff6dc;
+  animation: transcriptPulse 1.5s ease-in-out infinite;
+}
+
+.rec-transcript.is-muted {
+  color: #7c675a;
+  background: #f8f1eb;
+  font-weight: 600;
+}
+
+@keyframes transcriptPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.68; }
+}
+
 /* Mini-Game Card */
 .game-card {
   background: linear-gradient(180deg, #fffdf6 0%, #fff6e0 100%);
