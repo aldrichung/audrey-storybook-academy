@@ -4,12 +4,10 @@
 const STORAGE_KEY = "audrey_storybook_academy_progress_v1";
 const SETTINGS_KEY = "audrey_storybook_academy_settings_v1";
 const GEMINI_KEY_STORAGE = "audrey_storybook_academy_gemini_v1";
-const GEMINI_MODEL_PRIORITY = [
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-3.1-flash-lite",
-  "gemini-3.8-flash",
-  "gemini-2.0-flash",
+const GEMINI_FALLBACK_FLASH_MODELS = [
+  "gemini-flash-latest",
+  "gemini-3.5-flash",
+  "gemini-3.0-flash",
 ];
 
 function isAuthorizedAppHost() {
@@ -90,7 +88,7 @@ const state = {
   // Google Gemini Cloud STT state (key stored only in this site's localStorage)
   geminiApiKey: "",
   geminiKeyVerified: false,
-  geminiModel: "gemini-2.5-flash",
+  geminiModel: "",
   geminiVerifying: false,
   geminiLastError: "",
   showGeminiKeyPanel: false,
@@ -661,22 +659,171 @@ function loadSavedGeminiKey() {
   } catch (_) {}
 }
 
-function pickBestGeminiFlashModel(modelsList) {
-  const validNames = (modelsList || [])
-    .filter(
-      (m) =>
-        Array.isArray(m.supportedGenerationMethods) &&
-        m.supportedGenerationMethods.includes("generateContent")
-    )
-    .map((m) => String(m.name || "").replace(/^models\//, ""));
+function parseGeminiModelVersion(name) {
+  const m = String(name || "").match(/^gemini-(\d+)(?:\.(\d+))?(?:-|$)/i);
+  if (!m) return -1;
+  return Number(m[1]) * 100 + Number(m[2] || 0);
+}
 
-  for (const candidate of GEMINI_MODEL_PRIORITY) {
-    if (validNames.includes(candidate)) return candidate;
+function rankGeminiFlashModels(modelsList) {
+  const EXCLUDE_RE =
+    /(tts|live|image|imagen|embedding|embed|computer-use|robotics|veo|lyria|aqa|native-audio|dialog|vision-only|deep-research|thinking)/i;
+
+  const seen = new Set();
+  const validNames = [];
+  for (const m of modelsList || []) {
+    if (
+      !Array.isArray(m?.supportedGenerationMethods) ||
+      !m.supportedGenerationMethods.includes("generateContent")
+    ) {
+      continue;
+    }
+    const name = String(m.name || "").replace(/^models\//, "").trim();
+    if (!name || seen.has(name) || EXCLUDE_RE.test(name)) continue;
+    seen.add(name);
+    validNames.push(name);
   }
-  const anyFlash = validNames.find(
-    (name) => /gemini-.*flash/i.test(name) && !/tts|live|image|embedding|audio/i.test(name)
+
+  const flashModels = validNames.filter((name) => /^gemini-.*flash/i.test(name));
+  const otherGeminiModels = validNames.filter(
+    (name) => /^gemini-/i.test(name) && !/^gemini-.*flash/i.test(name)
   );
-  return anyFlash || "gemini-2.5-flash";
+
+  let maxFlashVer = 0;
+  for (const name of flashModels) {
+    const v = parseGeminiModelVersion(name);
+    if (v > maxFlashVer) maxFlashVer = v;
+  }
+
+  const scoreModel = (name) => {
+    const lower = name.toLowerCase();
+    const isLatestAlias = /^gemini-flash(?:-lite)?-latest$/.test(lower);
+    let ver = parseGeminiModelVersion(lower);
+    if (isLatestAlias) {
+      // Rank *-latest right near the newest active Flash version and above older 2.x models
+      ver = Math.max(maxFlashVer - 0.5, 299);
+    }
+    const stability = /\bexp\b|-exp\b/.test(lower)
+      ? 0
+      : /\bpreview\b|-preview\b/.test(lower)
+      ? 1
+      : 2;
+    const variant = /flash-8b/.test(lower) ? 0 : /flash-lite/.test(lower) ? 1 : 2;
+    const canonical = /-\d{3,}$|-\d{2}-\d{4}$|-\d{4}-\d{2}/.test(lower) ? 0 : 1;
+    return [ver, stability, variant, canonical];
+  };
+
+  const compareByScore = (a, b) => {
+    const sa = scoreModel(a);
+    const sb = scoreModel(b);
+    for (let i = 0; i < sa.length; i++) {
+      if (sa[i] !== sb[i]) return sb[i] - sa[i];
+    }
+    return b.localeCompare(a);
+  };
+
+  flashModels.sort(compareByScore);
+  otherGeminiModels.sort(compareByScore);
+
+  const ranked = [...flashModels, ...otherGeminiModels];
+  if (ranked.length === 0) {
+    return [...GEMINI_FALLBACK_FLASH_MODELS];
+  }
+  return ranked;
+}
+
+function isGeminiModelUnavailableError(status, apiMsg) {
+  const msg = String(apiMsg || "");
+  if (status === 404 || status === 410) return true;
+  if (
+    /not found|not supported|unsupported|deprecated|retired|no longer|shutdown|discontinued|is not available|does not exist|invalid model/i.test(
+      msg
+    )
+  ) {
+    return true;
+  }
+  if (status === 429 && /limit:\s*0\b/i.test(msg)) {
+    return true;
+  }
+  return false;
+}
+
+function formatGeminiFriendlyError(status, apiMsg) {
+  const msg = String(apiMsg || `HTTP ${status}`);
+  if (/API_KEY_INVALID|API key not valid/i.test(msg)) {
+    return "API Key 無效，請檢查是否複製完整";
+  }
+  if (/REFERRER|blocked|forbidden/i.test(msg) || status === 403) {
+    return `此 Key 被網域或權限阻擋（請確認允許 ${window.location.origin}/*）`;
+  }
+  if (status === 429) {
+    return "免費額度暫時達上限，請稍後再試";
+  }
+  return msg;
+}
+
+async function fetchRankedGeminiModels(apiKey) {
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(
+      apiKey
+    )}`,
+    { method: "GET" }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(formatGeminiFriendlyError(res.status, data?.error?.message));
+  }
+  return rankGeminiFlashModels(data.models);
+}
+
+async function probeWorkingGeminiModel(apiKey, candidates) {
+  const toTest = (candidates || []).slice(0, 6);
+  let rateLimitedFallback = "";
+  let lastError = "";
+
+  for (const model of toTest) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: "Hi" }] }],
+        generationConfig: { temperature: 0, maxOutputTokens: 4 },
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      return model;
+    }
+
+    const apiMsg = data?.error?.message || `HTTP ${res.status}`;
+    if (
+      res.status === 403 ||
+      /API_KEY_INVALID|API key not valid|REFERRER/i.test(apiMsg)
+    ) {
+      throw new Error(formatGeminiFriendlyError(res.status, apiMsg));
+    }
+
+    if (isGeminiModelUnavailableError(res.status, apiMsg)) {
+      lastError = apiMsg;
+      continue;
+    }
+
+    if (res.status === 429 && !rateLimitedFallback) {
+      rateLimitedFallback = model;
+      lastError = formatGeminiFriendlyError(res.status, apiMsg);
+      continue;
+    }
+
+    lastError = formatGeminiFriendlyError(res.status, apiMsg);
+  }
+
+  if (rateLimitedFallback) {
+    return rateLimitedFallback;
+  }
+  throw new Error(lastError || "找不到目前可使用的 Gemini Flash 模型，請稍後再試");
 }
 
 async function validateAndSaveGeminiKey(rawKey) {
@@ -714,23 +861,8 @@ async function validateAndSaveGeminiKey(rawKey) {
   updateSttStatusUI();
 
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`,
-      { method: "GET" }
-    );
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const apiMsg = data?.error?.message || `HTTP ${res.status}`;
-      let friendly = apiMsg;
-      if (/API_KEY_INVALID|API key not valid/i.test(apiMsg)) {
-        friendly = "API Key 無效，請檢查是否複製完整";
-      } else if (/REFERRER|blocked|forbidden/i.test(apiMsg) || res.status === 403) {
-        friendly = `此 Key 被網域限制阻擋（請確認允許 ${window.location.origin}/*）`;
-      }
-      throw new Error(friendly);
-    }
-
-    const pickedModel = pickBestGeminiFlashModel(data.models);
+    const candidates = await fetchRankedGeminiModels(key);
+    const pickedModel = await probeWorkingGeminiModel(key, candidates);
     state.geminiApiKey = key;
     state.geminiKeyVerified = true;
     state.geminiModel = pickedModel;
@@ -741,7 +873,7 @@ async function validateAndSaveGeminiKey(rawKey) {
     if (els.sttEngineSelect) els.sttEngineSelect.value = "gemini";
     saveGeminiKeyRecord();
     saveUserSettings();
-    showToast(`✅ Gemini API Key 驗證成功！已啟用雲端辨識（${pickedModel}）`, 3600);
+    showToast(`✅ Gemini API Key 驗證成功！已自動啟用最新可用模型（${pickedModel}）`, 3800);
     return true;
   } catch (err) {
     state.geminiApiKey = "";
@@ -764,6 +896,7 @@ async function validateAndSaveGeminiKey(rawKey) {
 function clearGeminiKey() {
   state.geminiApiKey = "";
   state.geminiKeyVerified = false;
+  state.geminiModel = "";
   state.geminiLastError = "";
   if (els.geminiApiKeyInput) els.geminiApiKeyInput.value = "";
   saveGeminiKeyRecord();
@@ -797,6 +930,44 @@ function cleanGeminiMimeType(rawType) {
   return "audio/webm";
 }
 
+async function requestGeminiTranscription(model, apiKey, promptText, mimeType, base64Audio) {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    model
+  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: promptText },
+            {
+              inlineData: {
+                mimeType,
+                data: base64Audio,
+              },
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0,
+        maxOutputTokens: 120,
+      },
+    }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  return {
+    ok: res.ok,
+    status: res.status,
+    data,
+    apiMsg: data?.error?.message || `HTTP ${res.status}`,
+  };
+}
+
 async function transcribeRecordingWithGemini(sentenceId, blob, jobId) {
   if (!hasValidGeminiKey()) {
     const rec = state.recordings[sentenceId];
@@ -824,58 +995,81 @@ async function transcribeRecordingWithGemini(sentenceId, blob, jobId) {
     if (!recCheck || recCheck.jobId !== jobId) return;
 
     const mimeType = cleanGeminiMimeType(blob.type);
-    const model = state.geminiModel || "gemini-2.5-flash";
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(state.geminiApiKey)}`;
-
     const promptText =
       "你是一位專門聽台灣 5 到 6 歲小朋友朗讀繪本的語音聽寫助手。" +
       "請忠實聽寫這段錄音中小朋友實際念出的內容，以台灣繁體中文輸出。" +
       "只輸出實際聽到的文字本身，不要加任何解釋、前綴、引號或標記。" +
       "不要憑空猜測或補全沒念出來的字；如果沒有清楚人聲或只有雜音，請只輸出空字串。";
 
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: promptText },
-              {
-                inlineData: {
-                  mimeType,
-                  data: base64Audio,
-                },
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0,
-          maxOutputTokens: 120,
-        },
-      }),
-    });
+    const triedModels = new Set();
+    let result = null;
+    let usedModel = state.geminiModel || "";
 
-    const data = await res.json().catch(() => ({}));
+    if (usedModel) {
+      triedModels.add(usedModel);
+      result = await requestGeminiTranscription(
+        usedModel,
+        state.geminiApiKey,
+        promptText,
+        mimeType,
+        base64Audio
+      );
+    }
+
+    // Auto-discover and self-heal if no model was saved or the saved model was retired/unsupported
+    if (!result || (!result.ok && isGeminiModelUnavailableError(result.status, result.apiMsg))) {
+      const recMid = state.recordings[sentenceId];
+      if (!recMid || recMid.jobId !== jobId) return;
+      recMid.statusNote = usedModel
+        ? `🔄 偵測到舊模型（${usedModel}）已不支援，正在自動切換新版 Flash 模型…`
+        : "🔄 正在自動偵測最新可用的 Gemini Flash 模型…";
+      refreshTranscriptInPlace(sentenceId);
+
+      const candidates = await fetchRankedGeminiModels(state.geminiApiKey);
+      let switchedModel = "";
+      for (const candidate of candidates.slice(0, 6)) {
+        if (triedModels.has(candidate)) continue;
+        triedModels.add(candidate);
+        const attempt = await requestGeminiTranscription(
+          candidate,
+          state.geminiApiKey,
+          promptText,
+          mimeType,
+          base64Audio
+        );
+        result = attempt;
+        usedModel = candidate;
+        if (attempt.ok) {
+          switchedModel = candidate;
+          break;
+        }
+        if (!isGeminiModelUnavailableError(attempt.status, attempt.apiMsg)) {
+          break;
+        }
+      }
+
+      if (switchedModel) {
+        state.geminiModel = switchedModel;
+        saveGeminiKeyRecord();
+        updateSttStatusUI();
+        showToast(`🔄 已自動切換為最新可用模型：${switchedModel}`, 3400);
+      }
+    }
+
     const rec = state.recordings[sentenceId];
     if (!rec || rec.jobId !== jobId) return;
+    rec.statusNote = "";
 
-    if (!res.ok) {
-      const apiMsg = data?.error?.message || `HTTP ${res.status}`;
-      let shortErr = apiMsg;
-      if (res.status === 429) shortErr = "免費額度暫時達上限，請稍後再試";
-      else if (res.status === 403 || /REFERRER/i.test(apiMsg)) shortErr = "API Key 網域或權限被拒絕";
-      else if (/API_KEY_INVALID|API key not valid/i.test(apiMsg)) shortErr = "API Key 無效";
+    if (!result || !result.ok) {
       rec.status = "error";
-      rec.errorMsg = shortErr;
+      rec.errorMsg = result
+        ? formatGeminiFriendlyError(result.status, result.apiMsg)
+        : "找不到可用的 Gemini Flash 模型";
       refreshTranscriptInPlace(sentenceId);
       return;
     }
 
-    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const parts = result.data?.candidates?.[0]?.content?.parts || [];
     let text = parts
       .map((p) => p?.text || "")
       .join("")
@@ -893,6 +1087,7 @@ async function transcribeRecordingWithGemini(sentenceId, blob, jobId) {
   } catch (err) {
     const rec = state.recordings[sentenceId];
     if (rec && rec.jobId === jobId) {
+      rec.statusNote = "";
       rec.status = "error";
       rec.errorMsg = err?.message || "網路連線失敗";
       refreshTranscriptInPlace(sentenceId);
@@ -952,8 +1147,9 @@ function updateSttStatusUI() {
   }
 
   if (useGemini) {
+    const modelTag = state.geminiModel || "自動偵測新版 Flash";
     els.sttStatusLine.classList.add("is-ready");
-    els.sttStatusLine.textContent = `✅ 目前引擎：Google Gemini 雲端辨識（${state.geminiModel}・Key 已驗證・僅限本網站使用）`;
+    els.sttStatusLine.textContent = `✅ 目前引擎：Google Gemini 雲端辨識（${modelTag}・Key 已驗證・僅限本網站使用）`;
     return;
   }
 
@@ -1202,11 +1398,135 @@ async function transcribeRecordingWithWhisper(sentenceId, blob, jobId) {
   }
 }
 
+const READING_PUNCT_RE =
+  /[，。！？、、「」『』（）()【】《》〈〉\s,.!?:;：；…—\-~～·・"'`]/g;
+
+const READING_CHAR_EQUIV = {
+  "0": "零", "1": "一", "2": "二", "3": "三", "4": "四",
+  "5": "五", "6": "六", "7": "七", "8": "八", "9": "九",
+  "０": "零", "１": "一", "２": "二", "３": "三", "４": "四",
+  "５": "五", "６": "六", "７": "七", "８": "八", "９": "九",
+  "兩": "二", "两": "二",
+  "她": "他", "牠": "他", "它": "他",
+  "臺": "台", "裏": "裡", "里": "裡",
+  "哦": "喔", "噢": "喔", "嘛": "嗎", "吗": "嗎",
+  "着": "著", "么": "麼", "為": "為", "爲": "為", "为": "為", "点": "點",
+  // Common Simplified -> Traditional equivalents for offline Whisper output
+  "这": "這", "个": "個", "们": "們", "来": "來", "说": "說", "开": "開",
+  "见": "見", "门": "門", "车": "車", "马": "馬", "鸟": "鳥", "鱼": "魚",
+  "红": "紅", "蓝": "藍", "绿": "綠", "黄": "黃", "学": "學", "画": "畫",
+  "书": "書", "听": "聽", "读": "讀", "妈": "媽", "欢": "歡", "乐": "樂",
+  "对": "對", "爱": "愛", "给": "給", "时": "時", "间": "間", "头": "頭",
+  "长": "長", "张": "張", "只": "隻", "条": "條", "颗": "顆", "块": "塊",
+  "动": "動", "进": "進", "过": "過", "还": "還", "没": "沒", "会": "會",
+  "请": "請", "谢": "謝", "圆": "圓", "边": "邊", "声": "聲", "飞": "飛",
+  "风": "風", "云": "雲", "气": "氣", "阳": "陽", "猫": "貓", "树": "樹",
+  "叶": "葉", "贝": "貝", "桥": "橋", "钟": "鐘", "饼": "餅", "面": "麵",
+  "几": "幾", "数": "數", "买": "買", "卖": "賣", "让": "讓",
+  "问": "問", "双": "雙", "运": "運", "远": "遠", "响": "響", "阴": "陰",
+};
+
+function normalizeReadingChar(ch) {
+  const lower = String(ch || "").toLowerCase();
+  return READING_CHAR_EQUIV[lower] || lower;
+}
+
+function normalizeSpokenForReading(text) {
+  let s = String(text || "")
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(READING_PUNCT_RE, "");
+  // Convert small Arabic numerals (10-20) spoken by STT into Chinese reading forms
+  s = s.replace(/\b20\b|20/g, "二十").replace(/1([1-9])/g, "十$1").replace(/10/g, "十");
+  return Array.from(s).map(normalizeReadingChar);
+}
+
+function findSentenceTextById(sentenceId) {
+  const pages = state.currentLesson?.pages || [];
+  for (const page of pages) {
+    for (const s of page.sentences || []) {
+      if (s.id === sentenceId) return s.text || "";
+    }
+  }
+  return "";
+}
+
+function evaluateReadingMatch(targetText, transcript) {
+  const cleanedTarget = String(targetText || "").replace(READING_PUNCT_RE, "");
+  const origChars = Array.from(cleanedTarget);
+  if (origChars.length === 0) return null;
+
+  const normTarget = origChars.map(normalizeReadingChar);
+  const normSpoken = normalizeSpokenForReading(transcript);
+
+  const m = normTarget.length;
+  const n = normSpoken.length;
+  const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      if (normTarget[i - 1] === normSpoken[j - 1]) {
+        dp[i][j] = dp[i - 1][j - 1] + 1;
+      } else {
+        dp[i][j] = dp[i - 1][j] >= dp[i][j - 1] ? dp[i - 1][j] : dp[i][j - 1];
+      }
+    }
+  }
+
+  const hitSet = new Set();
+  let i = m;
+  let j = n;
+  while (i > 0 && j > 0) {
+    if (normTarget[i - 1] === normSpoken[j - 1]) {
+      hitSet.add(i - 1);
+      i--;
+      j--;
+    } else if (dp[i - 1][j] >= dp[i][j - 1]) {
+      i--;
+    } else {
+      j--;
+    }
+  }
+
+  const matched = hitSet.size;
+  const total = m;
+  const score = Math.round((matched / total) * 100);
+
+  let stars;
+  let label;
+  let tier;
+  if (score >= 90) {
+    stars = "⭐⭐⭐⭐⭐";
+    label = "滿分小主播！";
+    tier = "perfect";
+  } else if (score >= 75) {
+    stars = "⭐⭐⭐⭐";
+    label = "念得超棒！";
+    tier = "great";
+  } else if (score >= 55) {
+    stars = "⭐⭐⭐";
+    label = "進步很多喔！";
+    tier = "good";
+  } else {
+    stars = "⭐⭐";
+    label = "好勇敢開口，再試一次！";
+    tier = "try";
+  }
+
+  const chars = origChars.map((ch, idx) => ({
+    char: ch,
+    hit: hitSet.has(idx),
+  }));
+
+  return { score, matched, total, chars, stars, label, tier };
+}
+
 function buildTranscriptDisplay(rec, charEmoji, charName) {
   if (!rec) return null;
   if (rec.status === "transcribing") {
     let loadingText;
-    if (rec.engine === "gemini") {
+    if (rec.statusNote) {
+      loadingText = rec.statusNote;
+    } else if (rec.engine === "gemini") {
       loadingText = `☁️ ${charName}正在請 Google Gemini 仔細聽你剛才念的聲音…`;
     } else if (state.whisperStatus === "loading") {
       loadingText = `⏳ 首次下載離線語音模型中 (${state.whisperLoadPercent}%)… 下載完會自動快取並開始辨識`;
@@ -1217,8 +1537,9 @@ function buildTranscriptDisplay(rec, charEmoji, charName) {
   }
   if (rec.transcript) {
     return {
-      text: `${charEmoji} ${charName}聽到你念：「${rec.transcript}」好棒喔！`,
+      text: `${charEmoji} ${charName}聽到你念：「${rec.transcript}」`,
       extraClass: "",
+      hasTranscript: true,
     };
   }
   if (rec.status === "empty") {
@@ -1238,6 +1559,50 @@ function buildTranscriptDisplay(rec, charEmoji, charName) {
   return null;
 }
 
+function populateTranscriptEl(tr, rec, targetText, charEmoji, charName) {
+  const info = buildTranscriptDisplay(rec, charEmoji, charName);
+  if (!info) return false;
+
+  tr.className = "rec-transcript" + (info.extraClass ? ` ${info.extraClass}` : "");
+  tr.textContent = "";
+
+  if (!info.hasTranscript) {
+    tr.textContent = info.text;
+    return true;
+  }
+
+  const heardLine = document.createElement("div");
+  heardLine.className = "rec-heard-line";
+  heardLine.textContent = info.text;
+  tr.appendChild(heardLine);
+
+  const effectiveTarget = targetText || rec.targetText || "";
+  const ev = evaluateReadingMatch(effectiveTarget, rec.transcript);
+  if (ev) {
+    const scoreRow = document.createElement("div");
+    scoreRow.className = "rec-score-row";
+
+    const pill = document.createElement("span");
+    pill.className = `rec-score-pill tier-${ev.tier}`;
+    pill.textContent = `${ev.score} 分 ${ev.stars} ${ev.label}（${ev.matched}/${ev.total} 字）`;
+    scoreRow.appendChild(pill);
+
+    const diffWrap = document.createElement("div");
+    diffWrap.className = "rec-char-diff";
+    diffWrap.title = "綠色代表念對的字，橘色虛線代表可以再練一次的字";
+    ev.chars.forEach(({ char, hit }) => {
+      const chip = document.createElement("span");
+      chip.className = `rec-diff-char ${hit ? "hit" : "miss"}`;
+      chip.textContent = char;
+      diffWrap.appendChild(chip);
+    });
+    scoreRow.appendChild(diffWrap);
+
+    tr.appendChild(scoreRow);
+  }
+  return true;
+}
+
 function refreshTranscriptInPlace(sentenceId) {
   if (!state.currentLesson || state.currentScreen !== "story") return;
   const card = els.sentencesList.querySelector(`.sentence-card[data-sentence-id="${sentenceId}"]`);
@@ -1245,7 +1610,8 @@ function refreshTranscriptInPlace(sentenceId) {
 
   const charEmoji = state.currentLesson.characterEmoji || "✨";
   const charName = state.currentLesson.characterName || "老師";
-  const info = buildTranscriptDisplay(state.recordings[sentenceId], charEmoji, charName);
+  const rec = state.recordings[sentenceId];
+  const info = buildTranscriptDisplay(rec, charEmoji, charName);
   let tr = card.querySelector(".rec-transcript");
 
   if (!info) {
@@ -1256,8 +1622,7 @@ function refreshTranscriptInPlace(sentenceId) {
     tr = document.createElement("div");
     card.appendChild(tr);
   }
-  tr.className = "rec-transcript" + (info.extraClass ? ` ${info.extraClass}` : "");
-  tr.textContent = info.text;
+  populateTranscriptEl(tr, rec, findSentenceTextById(sentenceId), charEmoji, charName);
 }
 
 function refreshAllPendingTranscripts() {
@@ -1357,6 +1722,7 @@ async function toggleRecording(sentence, cardEl) {
         state.recordings[sentence.id] = {
           url,
           transcript: "",
+          targetText: sentence.text || "",
           status: "transcribing",
           engine: "gemini",
           jobId,
@@ -1372,6 +1738,7 @@ async function toggleRecording(sentence, cardEl) {
         state.recordings[sentence.id] = {
           url,
           transcript: "",
+          targetText: sentence.text || "",
           status: "transcribing",
           engine: "whisper",
           jobId,
@@ -1386,6 +1753,7 @@ async function toggleRecording(sentence, cardEl) {
         state.recordings[sentence.id] = {
           url,
           transcript: liveTranscript,
+          targetText: sentence.text || "",
           status: liveTranscript ? "done" : "",
           engine: "native",
         };
@@ -1788,11 +2156,10 @@ function renderCurrentPage() {
 
     card.appendChild(actions);
 
-    const trInfo = buildTranscriptDisplay(state.recordings[s.id], charEmoji, charName);
-    if (trInfo) {
+    const rec = state.recordings[s.id];
+    if (buildTranscriptDisplay(rec, charEmoji, charName)) {
       const tr = document.createElement("div");
-      tr.className = "rec-transcript" + (trInfo.extraClass ? ` ${trInfo.extraClass}` : "");
-      tr.textContent = trInfo.text;
+      populateTranscriptEl(tr, rec, s.text || "", charEmoji, charName);
       card.appendChild(tr);
     }
 
