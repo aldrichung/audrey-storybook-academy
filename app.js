@@ -438,13 +438,15 @@ function clearHighlightTimers() {
 }
 
 function speakText(text, { onStart, onBoundary, onEnd, rateOverride } = {}) {
+  // Always clean up any previous sentence highlights, timers, and whole-page queue
+  stopSpeaking();
+
   if (!("speechSynthesis" in window)) {
     showToast("這個瀏覽器不支援語音朗讀喔！");
     if (onEnd) onEnd({ isError: true });
-    return;
+    return false;
   }
   const seq = ++state.speakSeq;
-  window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = "zh-TW";
   utter.rate = rateOverride || state.rate;
@@ -477,6 +479,7 @@ function speakText(text, { onStart, onBoundary, onEnd, rateOverride } = {}) {
     if (onEnd) onEnd({ isError: true, error: ev?.error, event: ev });
   };
   window.speechSynthesis.speak(utter);
+  return true;
 }
 
 /* ========================
@@ -544,13 +547,12 @@ function buildZhuyinEl(item, idx) {
   unit.appendChild(bpmf);
 
   unit.addEventListener("click", () => {
-    stopSpeaking();
     playPopSfx(idx);
-    unit.classList.add("highlight");
-    speakText(item.c, {
+    const started = speakText(item.c, {
       rateOverride: 0.78,
       onEnd: () => unit.classList.remove("highlight"),
     });
+    if (started) unit.classList.add("highlight");
   });
 
   return unit;
@@ -615,8 +617,11 @@ function loadTtsCalibration() {
 
 function saveTtsCalibration() {
   try {
-    const entries = Object.entries(state.ttsCalibration || {});
-    const trimmed = entries.length > 40 ? Object.fromEntries(entries.slice(-40)) : state.ttsCalibration;
+    const allEntries = Object.entries(state.ttsCalibration || {});
+    const baseEntries = allEntries.filter(([k]) => k.endsWith("::base")).slice(-20);
+    const rateEntries = allEntries.filter(([k]) => !k.endsWith("::base")).slice(-40);
+    const trimmed = Object.fromEntries([...baseEntries, ...rateEntries]);
+    state.ttsCalibration = trimmed;
     localStorage.setItem(TTS_CALIBRATION_KEY, JSON.stringify(trimmed));
   } catch (_) {}
 }
@@ -641,7 +646,10 @@ function getCalibratedMsPerWeight(voiceKey, rate) {
 }
 
 function recordTtsCalibration(voiceKey, rate, measuredMsPerWeight) {
-  if (!Number.isFinite(measuredMsPerWeight)) return;
+  // Reject extreme outliers (e.g., tab backgrounded, OS pause, or instant onend glitches)
+  if (!Number.isFinite(measuredMsPerWeight) || measuredMsPerWeight < 80 || measuredMsPerWeight > 1000) {
+    return;
+  }
   const clamped = Math.min(750, Math.max(110, measuredMsPerWeight));
   const safeRate = Math.max(0.5, Math.min(2.0, Number(rate) || 0.85));
   const rateBucket = safeRate.toFixed(2);
@@ -651,16 +659,21 @@ function recordTtsCalibration(voiceKey, rate, measuredMsPerWeight) {
 
   const exactKey = `${voiceKey}::${rateBucket}`;
   const prevExact = Number(state.ttsCalibration[exactKey]);
-  state.ttsCalibration[exactKey] = Math.round(
+  const nextExact = Math.round(
     Number.isFinite(prevExact) ? prevExact * 0.4 + clamped * 0.6 : clamped
   );
+  // Delete and re-insert to maintain LRU recency order
+  delete state.ttsCalibration[exactKey];
+  state.ttsCalibration[exactKey] = nextExact;
 
   const baseKey = `${voiceKey}::base`;
   const normalizedBase = Math.min(480, Math.max(130, clamped * Math.pow(safeRate, 0.92)));
   const prevBase = Number(state.ttsCalibration[baseKey]);
-  state.ttsCalibration[baseKey] = Math.round(
+  const nextBase = Math.round(
     Number.isFinite(prevBase) ? prevBase * 0.45 + normalizedBase * 0.55 : normalizedBase
   );
+  delete state.ttsCalibration[baseKey];
+  state.ttsCalibration[baseKey] = nextBase;
 
   saveTtsCalibration();
 }
@@ -725,9 +738,6 @@ function buildSentenceTimingPlan(sentence, units) {
 }
 
 function readSentenceWithHighlight(sentence, cardEl, onFinish) {
-  stopSpeaking();
-  cardEl.classList.add("speaking");
-
   const units = Array.from(cardEl.querySelectorAll(".zy-unit"));
   const { entries, totalWeight } = buildSentenceTimingPlan(sentence, units);
   const voiceKey = getTtsVoiceKey();
@@ -736,7 +746,9 @@ function readSentenceWithHighlight(sentence, cardEl, onFinish) {
 
   let startedAt = 0;
   let activeIdx = -1;
-  let boundaryHits = 0;
+  let lastBoundaryIdx = -1;
+  let boundarySamples = 0;
+  let firstBoundary = null;
   let lastBoundary = null;
   let finished = false;
 
@@ -755,7 +767,11 @@ function readSentenceWithHighlight(sentence, cardEl, onFinish) {
     }
   };
 
-  const scheduleFrom = (fromIdx, msPerWeight, leadInMs = 0) => {
+  const scheduleFrom = (
+    fromIdx,
+    msPerWeight,
+    { leadInMs = 0, wordEndIdx = entries.length, postWordGraceMs = 0 } = {}
+  ) => {
     clearHighlightTimers();
     if (fromIdx < 0 || fromIdx >= entries.length) return;
 
@@ -769,18 +785,19 @@ function readSentenceWithHighlight(sentence, cardEl, onFinish) {
 
     for (let k = fromIdx + 1; k < entries.length; k++) {
       const relWeight = entries[k].startWeight - baseWeight;
-      const delay = Math.max(25, Math.round(leadInMs + relWeight * msPerWeight));
+      const extraGrace = k >= wordEndIdx ? postWordGraceMs : 0;
+      const delay = Math.max(25, Math.round(leadInMs + relWeight * msPerWeight + extraGrace));
       const tid = setTimeout(() => setActiveUnit(k), delay);
       state.highlightTimers.push(tid);
     }
   };
 
-  speakText(sentence.text, {
+  const started = speakText(sentence.text, {
     onStart: () => {
       if (!startedAt) startedAt = nowMs();
-      if (boundaryHits === 0 && entries.length > 0) {
+      if (lastBoundaryIdx < 0 && entries.length > 0) {
         // Slight onset lead-in matches real browser audio output start
-        scheduleFrom(0, currentMsPerWeight, IS_ANDROID ? 50 : 35);
+        scheduleFrom(0, currentMsPerWeight, { leadInMs: IS_ANDROID ? 50 : 35 });
       }
     },
     onBoundary: (ev) => {
@@ -789,24 +806,49 @@ function readSentenceWithHighlight(sentence, cardEl, onFinish) {
       if (ci < 0 || entries.length === 0) return;
 
       const uIdx = entries.findIndex((entry) => entry.textEnd > ci);
-      if (uIdx < 0 || uIdx < activeIdx) return;
+      // Compare against lastBoundaryIdx (not timer-driven activeIdx) so real boundaries
+      // can always pull back a timer that ran ahead while still ignoring duplicate/backward glitches
+      if (uIdx < 0 || uIdx <= lastBoundaryIdx) return;
 
       const now = nowMs();
       if (!startedAt) startedAt = now;
-      boundaryHits += 1;
+      lastBoundaryIdx = uIdx;
 
-      if (lastBoundary) {
+      if (!firstBoundary) {
+        firstBoundary = { time: now, startWeight: entries[uIdx].startWeight };
+      } else if (lastBoundary) {
         const dWeight = entries[uIdx].startWeight - lastBoundary.startWeight;
         const dMs = now - lastBoundary.time;
-        if (dWeight >= 1 && dMs >= 80) {
-          const liveRate = Math.min(700, Math.max(110, dMs / dWeight));
+        if (dWeight >= 1 && dMs >= 80 && dMs / dWeight <= 1000) {
+          boundarySamples += 1;
+          const liveRate = Math.min(750, Math.max(110, dMs / dWeight));
           currentMsPerWeight = currentMsPerWeight * 0.35 + liveRate * 0.65;
         }
       }
       lastBoundary = { time: now, startWeight: entries[uIdx].startWeight };
 
-      // Snap immediately to real spoken word and sub-step smoothly through multi-char words
-      scheduleFrom(uIdx, currentMsPerWeight, 0);
+      // When charLength is provided, sub-step crisply inside the current word and add a
+      // gentle grace buffer before advancing past the word so real boundaries don't get beaten
+      let wordEndIdx = entries.length;
+      let postWordGraceMs = 0;
+      const charLen = typeof ev?.charLength === "number" ? ev.charLength : 0;
+      if (charLen > 0) {
+        const wordEndOffset = ci + charLen;
+        let idxAfter = uIdx + 1;
+        while (idxAfter < entries.length && entries[idxAfter].textStart < wordEndOffset) {
+          idxAfter++;
+        }
+        if (idxAfter < entries.length) {
+          wordEndIdx = idxAfter;
+          postWordGraceMs = Math.max(180, Math.round(currentMsPerWeight * 0.75));
+        }
+      }
+
+      scheduleFrom(uIdx, currentMsPerWeight, {
+        leadInMs: 0,
+        wordEndIdx,
+        postWordGraceMs,
+      });
     },
     onEnd: (info) => {
       if (finished) return;
@@ -816,11 +858,18 @@ function readSentenceWithHighlight(sentence, cardEl, onFinish) {
       units.forEach((x) => x.classList.remove("highlight"));
 
       if (!info?.isError && startedAt > 0 && totalWeight >= 4) {
-        const elapsed = nowMs() - startedAt;
-        if (boundaryHits >= 2) {
-          // Observed real word-boundary cadence is immune to leading/trailing silence
-          recordTtsCalibration(voiceKey, effectiveRate, currentMsPerWeight);
+        const spanWeight =
+          firstBoundary && lastBoundary
+            ? lastBoundary.startWeight - firstBoundary.startWeight
+            : 0;
+        const spanMs =
+          firstBoundary && lastBoundary ? lastBoundary.time - firstBoundary.time : 0;
+
+        if (boundarySamples >= 1 && spanWeight >= 2 && spanMs >= 200) {
+          // Whole-sentence boundary average smooths out single-word/comma fluctuations
+          recordTtsCalibration(voiceKey, effectiveRate, spanMs / spanWeight);
         } else {
+          const elapsed = nowMs() - startedAt;
           const padMs = IS_ANDROID ? 220 : 170;
           if (elapsed >= 350 && elapsed - padMs > 200) {
             recordTtsCalibration(voiceKey, effectiveRate, (elapsed - padMs) / totalWeight);
@@ -831,6 +880,10 @@ function readSentenceWithHighlight(sentence, cardEl, onFinish) {
       if (!info?.isError && onFinish) onFinish();
     },
   });
+
+  if (started) {
+    cardEl.classList.add("speaking");
+  }
 }
 
 /* ========================
