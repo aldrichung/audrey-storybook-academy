@@ -58,6 +58,21 @@
           <option value="0">不自動停止（手動按結束）</option>
         </select>
       </div>
+      <div class="setting-group">
+        <label for="sttEngineSelect">🧠 跟讀語音辨識方式：</label>
+        <select id="sttEngineSelect">
+          <option value="auto" selected>自動（Android 離線 Whisper・iOS/電腦原生）</option>
+          <option value="whisper">一律使用離線 Whisper（先錄音再辨識）</option>
+          <option value="native">瀏覽器原生即時辨識（不下載模型）</option>
+        </select>
+      </div>
+      <div class="setting-group" id="whisperModelGroup">
+        <label for="whisperModelSelect">📦 離線 Whisper 模型（首次下載後自動快取）：</label>
+        <select id="whisperModelSelect">
+          <option value="Xenova/whisper-tiny" selected>輕量快速版 Tiny（約 41MB，推薦）</option>
+          <option value="Xenova/whisper-base">進階準確版 Base（約 75MB，較準稍慢）</option>
+        </select>
+      </div>
       <div class="setting-actions">
         <button class="mini-btn" id="testVoiceBtn" type="button">🔊 試聽聲音</button>
         <button class="mini-btn secondary" id="closeSettingsBtn" type="button">完成</button>

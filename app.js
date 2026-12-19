@@ -16,6 +16,8 @@ const COUNT_WORDS = [
   "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十",
 ];
 
+const IS_ANDROID = /Android/i.test(navigator.userAgent || "");
+
 // Global App State
 const state = {
   manifest: null,
@@ -26,6 +28,8 @@ const state = {
   showZhuyin: true,
   rate: 0.85,
   maxRecordSeconds: 30,
+  sttMode: "auto", // "auto" (Android -> Whisper, others -> native) | "whisper" | "native"
+  whisperModel: "Xenova/whisper-tiny",
   selectedVoiceURI: "",
   voices: [],
   // Per-lesson session state
@@ -46,6 +50,11 @@ const state = {
   highlightTimers: [],
   currentAudioEl: null,
   sfxCtx: null,
+  // Offline Whisper Web Worker state
+  whisperWorker: null,
+  whisperStatus: "idle", // "idle" | "loading" | "ready" | "error"
+  whisperLoadPercent: 0,
+  whisperJobSeq: 0,
 };
 
 // DOM Elements
@@ -69,6 +78,9 @@ const els = {
   rateRange: document.getElementById("rateRange"),
   rateLabel: document.getElementById("rateLabel"),
   recordLimitSelect: document.getElementById("recordLimitSelect"),
+  sttEngineSelect: document.getElementById("sttEngineSelect"),
+  whisperModelGroup: document.getElementById("whisperModelGroup"),
+  whisperModelSelect: document.getElementById("whisperModelSelect"),
   testVoiceBtn: document.getElementById("testVoiceBtn"),
   closeSettingsBtn: document.getElementById("closeSettingsBtn"),
 
@@ -373,7 +385,7 @@ function speakText(text, { onStart, onEnd, rateOverride } = {}) {
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = "zh-TW";
   utter.rate = rateOverride || state.rate;
-  utter.pitch = 1.08;
+  utter.pitch = IS_ANDROID ? 1.0 : 1.08;
 
   const voice = state.voices.find((v) => v.voiceURI === state.selectedVoiceURI);
   if (voice) utter.voice = voice;
@@ -538,6 +550,276 @@ function readSentenceWithHighlight(sentence, cardEl, onFinish) {
 }
 
 /* ========================
+   Offline Whisper STT (Android)
+   ======================== */
+function shouldUseOfflineWhisper() {
+  if (state.sttMode === "whisper") return true;
+  if (state.sttMode === "native") return false;
+  return IS_ANDROID;
+}
+
+function updateWhisperModelVisibility() {
+  if (!els.whisperModelGroup) return;
+  const show = shouldUseOfflineWhisper();
+  els.whisperModelGroup.classList.toggle("hidden", !show);
+}
+
+function ensureWhisperWorker() {
+  if (state.whisperWorker) return state.whisperWorker;
+  if (typeof Worker === "undefined") {
+    state.whisperStatus = "error";
+    return null;
+  }
+  try {
+    const worker = new Worker("whisper-worker.js", { type: "module" });
+    worker.onmessage = (event) => {
+      const msg = event.data || {};
+      if (msg.type === "status") {
+        state.whisperStatus = msg.status || "idle";
+        if (typeof msg.percent === "number") state.whisperLoadPercent = msg.percent;
+        refreshAllPendingTranscripts();
+      } else if (msg.type === "progress") {
+        state.whisperStatus = "loading";
+        if (typeof msg.percent === "number") state.whisperLoadPercent = msg.percent;
+        refreshAllPendingTranscripts();
+      } else if (msg.type === "transcribing") {
+        state.whisperStatus = "ready";
+        const rec = state.recordings[msg.sentenceId];
+        if (rec && rec.jobId === msg.id) {
+          rec.status = "transcribing";
+          refreshTranscriptInPlace(msg.sentenceId);
+        }
+      } else if (msg.type === "result") {
+        const rec = state.recordings[msg.sentenceId];
+        if (rec && rec.jobId === msg.id) {
+          rec.transcript = msg.text || "";
+          rec.status = rec.transcript ? "done" : "empty";
+          refreshTranscriptInPlace(msg.sentenceId);
+        }
+      } else if (msg.type === "error") {
+        if (msg.sentenceId) {
+          const rec = state.recordings[msg.sentenceId];
+          if (rec && rec.jobId === msg.id) {
+            rec.status = "error";
+            rec.errorMsg = msg.message || "";
+            refreshTranscriptInPlace(msg.sentenceId);
+          }
+        } else {
+          state.whisperStatus = "error";
+          refreshAllPendingTranscripts();
+        }
+      }
+    };
+    worker.onerror = () => {
+      state.whisperStatus = "error";
+      Object.keys(state.recordings).forEach((sid) => {
+        if (state.recordings[sid]?.status === "transcribing") {
+          state.recordings[sid].status = "error";
+          refreshTranscriptInPlace(sid);
+        }
+      });
+    };
+    state.whisperWorker = worker;
+    return worker;
+  } catch (_) {
+    state.whisperStatus = "error";
+    return null;
+  }
+}
+
+function warmupWhisper() {
+  if (!shouldUseOfflineWhisper()) return;
+  const worker = ensureWhisperWorker();
+  if (!worker) return;
+  if (state.whisperStatus === "idle" || state.whisperStatus === "error") {
+    state.whisperStatus = "loading";
+    state.whisperLoadPercent = 0;
+    worker.postMessage({ type: "warmup", modelId: state.whisperModel });
+  }
+}
+
+function linearResample(samples, srcRate, dstRate) {
+  if (srcRate === dstRate) return samples;
+  const ratio = srcRate / dstRate;
+  const outLen = Math.max(1, Math.round(samples.length / ratio));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const idx = Math.floor(pos);
+    const frac = pos - idx;
+    const s0 = samples[idx] || 0;
+    const s1 = samples[Math.min(idx + 1, samples.length - 1)] || 0;
+    out[i] = s0 + (s1 - s0) * frac;
+  }
+  return out;
+}
+
+async function decodeBlobToMono16k(blob) {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) {
+    throw new Error("AudioContext unavailable");
+  }
+  const arrayBuf = await blob.arrayBuffer();
+  const decodeCtx = new AudioContextClass();
+  try {
+    const audioBuffer = await decodeCtx.decodeAudioData(arrayBuf.slice(0));
+    const numChannels = audioBuffer.numberOfChannels || 1;
+    const length = audioBuffer.length;
+    const mono = new Float32Array(length);
+    for (let ch = 0; ch < numChannels; ch++) {
+      const chData = audioBuffer.getChannelData(ch);
+      for (let i = 0; i < length; i++) {
+        mono[i] += chData[i] / numChannels;
+      }
+    }
+
+    if (audioBuffer.sampleRate === 16000) {
+      return { samples: mono, duration: audioBuffer.duration };
+    }
+
+    const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (OfflineCtx) {
+      try {
+        const targetLength = Math.max(1, Math.ceil(audioBuffer.duration * 16000));
+        const offline = new OfflineCtx(1, targetLength, 16000);
+        const monoBuf = offline.createBuffer(1, length, audioBuffer.sampleRate);
+        monoBuf.copyToChannel(mono, 0);
+        const src = offline.createBufferSource();
+        src.buffer = monoBuf;
+        src.connect(offline.destination);
+        src.start(0);
+        const rendered = await offline.startRendering();
+        return {
+          samples: new Float32Array(rendered.getChannelData(0)),
+          duration: audioBuffer.duration,
+        };
+      } catch (_) {
+        // Fall back to linear resampling below
+      }
+    }
+
+    return {
+      samples: linearResample(mono, audioBuffer.sampleRate, 16000),
+      duration: audioBuffer.duration,
+    };
+  } finally {
+    decodeCtx.close().catch(() => {});
+  }
+}
+
+function computeRms(samples) {
+  if (!samples || !samples.length) return 0;
+  let sumSq = 0;
+  for (let i = 0; i < samples.length; i++) {
+    sumSq += samples[i] * samples[i];
+  }
+  return Math.sqrt(sumSq / samples.length);
+}
+
+async function transcribeRecordingWithWhisper(sentenceId, blob, jobId) {
+  const worker = ensureWhisperWorker();
+  if (!worker) {
+    const rec = state.recordings[sentenceId];
+    if (rec && rec.jobId === jobId) {
+      rec.status = "error";
+      refreshTranscriptInPlace(sentenceId);
+    }
+    return;
+  }
+
+  try {
+    const { samples, duration } = await decodeBlobToMono16k(blob);
+    const rec = state.recordings[sentenceId];
+    if (!rec || rec.jobId !== jobId) return;
+
+    if (duration < 0.15 || computeRms(samples) < 0.0015) {
+      rec.transcript = "";
+      rec.status = "empty";
+      refreshTranscriptInPlace(sentenceId);
+      return;
+    }
+
+    worker.postMessage(
+      {
+        type: "transcribe",
+        id: jobId,
+        sentenceId,
+        audio: samples,
+        modelId: state.whisperModel,
+      },
+      [samples.buffer]
+    );
+  } catch (err) {
+    const rec = state.recordings[sentenceId];
+    if (rec && rec.jobId === jobId) {
+      rec.status = "error";
+      rec.errorMsg = err?.message || "";
+      refreshTranscriptInPlace(sentenceId);
+    }
+  }
+}
+
+function buildTranscriptDisplay(rec, charEmoji, charName) {
+  if (!rec) return null;
+  if (rec.status === "transcribing") {
+    const loadingText =
+      state.whisperStatus === "loading"
+        ? `⏳ 首次下載離線語音模型中 (${state.whisperLoadPercent}%)… 下載完會自動快取並開始辨識`
+        : `🔍 ${charName}正在仔細聽你剛才念的聲音…`;
+    return { text: loadingText, extraClass: "is-loading" };
+  }
+  if (rec.transcript) {
+    return {
+      text: `${charEmoji} ${charName}聽到你念：「${rec.transcript}」好棒喔！`,
+      extraClass: "",
+    };
+  }
+  if (rec.status === "empty") {
+    return {
+      text: `${charEmoji} 聲音有點小沒聽清楚，不過錄音已經存好了！可以按「🎧 聽我的聲音」聽聽看喔！`,
+      extraClass: "is-muted",
+    };
+  }
+  if (rec.status === "error") {
+    return {
+      text: `${charEmoji} 離線語音辨識暫時無法連線（沒關係，錄音已經存好，按「🎧 聽我的聲音」一樣可以回放喔！）`,
+      extraClass: "is-muted",
+    };
+  }
+  return null;
+}
+
+function refreshTranscriptInPlace(sentenceId) {
+  if (!state.currentLesson || state.currentScreen !== "story") return;
+  const card = els.sentencesList.querySelector(`.sentence-card[data-sentence-id="${sentenceId}"]`);
+  if (!card) return;
+
+  const charEmoji = state.currentLesson.characterEmoji || "✨";
+  const charName = state.currentLesson.characterName || "老師";
+  const info = buildTranscriptDisplay(state.recordings[sentenceId], charEmoji, charName);
+  let tr = card.querySelector(".rec-transcript");
+
+  if (!info) {
+    if (tr) tr.remove();
+    return;
+  }
+  if (!tr) {
+    tr = document.createElement("div");
+    card.appendChild(tr);
+  }
+  tr.className = "rec-transcript" + (info.extraClass ? ` ${info.extraClass}` : "");
+  tr.textContent = info.text;
+}
+
+function refreshAllPendingTranscripts() {
+  Object.keys(state.recordings).forEach((sid) => {
+    if (state.recordings[sid]?.status === "transcribing") {
+      refreshTranscriptInPlace(sid);
+    }
+  });
+}
+
+/* ========================
    Microphone Recording
    ======================== */
 async function toggleRecording(sentence, cardEl) {
@@ -559,6 +841,12 @@ async function toggleRecording(sentence, cardEl) {
     return;
   }
 
+  const useWhisper = shouldUseOfflineWhisper();
+  if (useWhisper) {
+    // Start loading/verifying the cached Whisper model while Audrey speaks
+    warmupWhisper();
+  }
+
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     state.mediaStream = stream;
@@ -571,7 +859,9 @@ async function toggleRecording(sentence, cardEl) {
     let liveTranscript = "";
     let committedTranscript = "";
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (SpeechRec) {
+    // Only run live SpeechRecognition alongside MediaRecorder on non-Whisper devices
+    // (on Android, running both simultaneously causes hardware mic contention).
+    if (!useWhisper && SpeechRec) {
       const startSpeechRec = () => {
         try {
           const rec = new SpeechRec();
@@ -609,16 +899,33 @@ async function toggleRecording(sentence, cardEl) {
         URL.revokeObjectURL(state.recordings[sentence.id].url);
       }
       const url = URL.createObjectURL(blob);
-      state.recordings[sentence.id] = {
-        url,
-        transcript: liveTranscript,
-      };
-      awardSentenceStar(sentence.id);
-      playSuccessSfx();
-      launchConfetti(42);
-      renderCurrentPage();
 
-      setTimeout(() => speakText(getPraiseLine()), 350);
+      if (useWhisper) {
+        const jobId = ++state.whisperJobSeq;
+        state.recordings[sentence.id] = {
+          url,
+          transcript: "",
+          status: "transcribing",
+          jobId,
+        };
+        awardSentenceStar(sentence.id);
+        playSuccessSfx();
+        launchConfetti(42);
+        renderCurrentPage();
+        setTimeout(() => speakText(getPraiseLine()), 350);
+        transcribeRecordingWithWhisper(sentence.id, blob, jobId);
+      } else {
+        state.recordings[sentence.id] = {
+          url,
+          transcript: liveTranscript,
+          status: liveTranscript ? "done" : "",
+        };
+        awardSentenceStar(sentence.id);
+        playSuccessSfx();
+        launchConfetti(42);
+        renderCurrentPage();
+        setTimeout(() => speakText(getPraiseLine()), 350);
+      }
     };
 
     recorder.start();
@@ -857,7 +1164,8 @@ async function openLesson(lessonId, pushHash = true) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const lesson = await res.json();
 
-    // Cleanup old blob URLs from previous lesson
+    // Cleanup old blob URLs from previous lesson and invalidate in-flight STT jobs
+    state.whisperJobSeq++;
     Object.values(state.recordings).forEach((r) => {
       if (r?.url) URL.revokeObjectURL(r.url);
     });
@@ -947,6 +1255,7 @@ function renderCurrentPage() {
   page.sentences.forEach((s) => {
     const card = document.createElement("div");
     card.className = "sentence-card";
+    card.dataset.sentenceId = s.id;
     if (state.sentenceStars[s.id]) card.classList.add("completed");
 
     const textRow = document.createElement("div");
@@ -1010,10 +1319,11 @@ function renderCurrentPage() {
 
     card.appendChild(actions);
 
-    if (state.recordings[s.id]?.transcript) {
+    const trInfo = buildTranscriptDisplay(state.recordings[s.id], charEmoji, charName);
+    if (trInfo) {
       const tr = document.createElement("div");
-      tr.className = "rec-transcript";
-      tr.textContent = `${charEmoji} ${charName}聽到你念：「${state.recordings[s.id].transcript}」好棒喔！`;
+      tr.className = "rec-transcript" + (trInfo.extraClass ? ` ${trInfo.extraClass}` : "");
+      tr.textContent = trInfo.text;
       card.appendChild(tr);
     }
 
@@ -1264,6 +1574,9 @@ els.startStoryBtn.addEventListener("click", () => {
   state.currentPage = 0;
   showScreen("story");
   renderCurrentPage();
+  if (shouldUseOfflineWhisper()) {
+    warmupWhisper();
+  }
 });
 
 els.prevPageBtn.addEventListener("click", () => {
@@ -1333,25 +1646,73 @@ if (els.recordLimitSelect) {
   });
 }
 
+if (els.sttEngineSelect) {
+  els.sttEngineSelect.addEventListener("change", (e) => {
+    const val = e.target.value;
+    if (val === "auto" || val === "whisper" || val === "native") {
+      state.sttMode = val;
+      saveUserSettings();
+      updateWhisperModelVisibility();
+      if (shouldUseOfflineWhisper()) {
+        showToast("已啟用離線 Whisper：錄完音會自動辨識文字！");
+        warmupWhisper();
+      } else {
+        showToast("已切換為瀏覽器原生即時語音辨識");
+      }
+    }
+  });
+}
+
+if (els.whisperModelSelect) {
+  els.whisperModelSelect.addEventListener("change", (e) => {
+    const val = e.target.value;
+    if (val === "Xenova/whisper-tiny" || val === "Xenova/whisper-base") {
+      state.whisperModel = val;
+      state.whisperStatus = "idle";
+      state.whisperLoadPercent = 0;
+      saveUserSettings();
+      const label = val.includes("base") ? "進階準確版 Base" : "輕量快速版 Tiny";
+      showToast(`離線辨識模型已切換為：${label}（下次錄音時載入）`);
+      if (shouldUseOfflineWhisper() && state.currentScreen === "story") {
+        warmupWhisper();
+      }
+    }
+  });
+}
+
 function loadUserSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return;
-    const saved = JSON.parse(raw);
-    if (typeof saved.rate === "number" && saved.rate >= 0.6 && saved.rate <= 1.15) {
-      state.rate = saved.rate;
-      els.rateRange.value = String(saved.rate);
-      const hint =
-        state.rate <= 0.75 ? "（慢慢念）" : state.rate <= 0.92 ? "（適合 5～6 歲）" : "（正常速度）";
-      els.rateLabel.textContent = `${state.rate.toFixed(2)}x${hint}`;
-    }
-    if (typeof saved.maxRecordSeconds === "number" && saved.maxRecordSeconds >= 0) {
-      state.maxRecordSeconds = saved.maxRecordSeconds;
-      if (els.recordLimitSelect) {
-        els.recordLimitSelect.value = String(saved.maxRecordSeconds);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (typeof saved.rate === "number" && saved.rate >= 0.6 && saved.rate <= 1.15) {
+        state.rate = saved.rate;
+        els.rateRange.value = String(saved.rate);
+        const hint =
+          state.rate <= 0.75 ? "（慢慢念）" : state.rate <= 0.92 ? "（適合 5～6 歲）" : "（正常速度）";
+        els.rateLabel.textContent = `${state.rate.toFixed(2)}x${hint}`;
+      }
+      if (typeof saved.maxRecordSeconds === "number" && saved.maxRecordSeconds >= 0) {
+        state.maxRecordSeconds = saved.maxRecordSeconds;
+        if (els.recordLimitSelect) {
+          els.recordLimitSelect.value = String(saved.maxRecordSeconds);
+        }
+      }
+      if (saved.sttMode === "auto" || saved.sttMode === "whisper" || saved.sttMode === "native") {
+        state.sttMode = saved.sttMode;
+        if (els.sttEngineSelect) {
+          els.sttEngineSelect.value = saved.sttMode;
+        }
+      }
+      if (saved.whisperModel === "Xenova/whisper-tiny" || saved.whisperModel === "Xenova/whisper-base") {
+        state.whisperModel = saved.whisperModel;
+        if (els.whisperModelSelect) {
+          els.whisperModelSelect.value = saved.whisperModel;
+        }
       }
     }
   } catch (_) {}
+  updateWhisperModelVisibility();
 }
 
 function saveUserSettings() {
@@ -1361,6 +1722,8 @@ function saveUserSettings() {
       JSON.stringify({
         rate: state.rate,
         maxRecordSeconds: state.maxRecordSeconds,
+        sttMode: state.sttMode,
+        whisperModel: state.whisperModel,
       })
     );
   } catch (_) {}
