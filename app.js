@@ -3,6 +3,25 @@
 
 const STORAGE_KEY = "audrey_storybook_academy_progress_v1";
 const SETTINGS_KEY = "audrey_storybook_academy_settings_v1";
+const GEMINI_KEY_STORAGE = "audrey_storybook_academy_gemini_v1";
+const GEMINI_MODEL_PRIORITY = [
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-2.0-flash",
+];
+
+function isAuthorizedAppHost() {
+  const host = (window.location.hostname || "").toLowerCase();
+  if (!host) return false;
+  if (host === "aldrichung.github.io") return true;
+  if (host === "localhost" || host === "127.0.0.1") return true;
+  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+  if (/^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+  return false;
+}
 
 const DEFAULT_PRAISE_LINES = [
   "哇！念得太棒了！給你一顆大星星！",
@@ -40,7 +59,7 @@ const state = {
   showZhuyin: true,
   rate: 0.85,
   maxRecordSeconds: 30,
-  sttMode: "auto", // "auto" (Android -> Whisper, others -> native) | "whisper" | "native"
+  sttMode: "auto", // "auto" | "gemini" | "whisper" | "native"
   whisperModel: "Xenova/whisper-tiny",
   selectedVoiceURI: "",
   voices: [],
@@ -68,6 +87,13 @@ const state = {
   whisperLoadPercent: 0,
   whisperLastError: "",
   whisperJobSeq: 0,
+  // Google Gemini Cloud STT state (key stored only in this site's localStorage)
+  geminiApiKey: "",
+  geminiKeyVerified: false,
+  geminiModel: "gemini-2.5-flash",
+  geminiVerifying: false,
+  geminiLastError: "",
+  showGeminiKeyPanel: false,
 };
 
 // DOM Elements
@@ -92,6 +118,10 @@ const els = {
   rateLabel: document.getElementById("rateLabel"),
   recordLimitSelect: document.getElementById("recordLimitSelect"),
   sttEngineSelect: document.getElementById("sttEngineSelect"),
+  geminiKeyGroup: document.getElementById("geminiKeyGroup"),
+  geminiApiKeyInput: document.getElementById("geminiApiKeyInput"),
+  verifyGeminiKeyBtn: document.getElementById("verifyGeminiKeyBtn"),
+  clearGeminiKeyBtn: document.getElementById("clearGeminiKeyBtn"),
   whisperModelGroup: document.getElementById("whisperModelGroup"),
   whisperModelSelect: document.getElementById("whisperModelSelect"),
   sttStatusLine: document.getElementById("sttStatusLine"),
@@ -565,16 +595,331 @@ function readSentenceWithHighlight(sentence, cardEl, onFinish) {
 }
 
 /* ========================
-   Offline Whisper STT (Android)
+   Google Gemini Cloud STT & Offline Whisper STT
    ======================== */
+function hasValidGeminiKey() {
+  return Boolean(isAuthorizedAppHost() && state.geminiApiKey && state.geminiKeyVerified);
+}
+
+function shouldUseGemini() {
+  return state.sttMode === "gemini" && hasValidGeminiKey();
+}
+
 function shouldUseOfflineWhisper() {
+  if (shouldUseGemini()) return false;
   if (state.sttMode === "whisper") return true;
   if (state.sttMode === "native") return false;
+  if (state.sttMode === "gemini") return false;
   return IS_ANDROID;
 }
 
+function saveGeminiKeyRecord() {
+  if (!isAuthorizedAppHost()) return;
+  try {
+    if (!state.geminiApiKey || !state.geminiKeyVerified) {
+      localStorage.removeItem(GEMINI_KEY_STORAGE);
+      return;
+    }
+    localStorage.setItem(
+      GEMINI_KEY_STORAGE,
+      JSON.stringify({
+        apiKey: state.geminiApiKey,
+        verified: true,
+        model: state.geminiModel || "gemini-2.5-flash",
+        host: window.location.hostname,
+      })
+    );
+  } catch (_) {}
+}
+
+function loadSavedGeminiKey() {
+  if (!isAuthorizedAppHost()) return;
+  try {
+    const raw = localStorage.getItem(GEMINI_KEY_STORAGE);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (
+      saved &&
+      typeof saved.apiKey === "string" &&
+      /^AIza[0-9A-Za-z_-]{20,}$/.test(saved.apiKey.trim()) &&
+      saved.verified === true
+    ) {
+      state.geminiApiKey = saved.apiKey.trim();
+      state.geminiKeyVerified = true;
+      if (typeof saved.model === "string" && saved.model) {
+        state.geminiModel = saved.model;
+      }
+      if (els.geminiApiKeyInput) {
+        els.geminiApiKeyInput.value = state.geminiApiKey;
+      }
+    }
+  } catch (_) {}
+}
+
+function pickBestGeminiFlashModel(modelsList) {
+  const validNames = (modelsList || [])
+    .filter(
+      (m) =>
+        Array.isArray(m.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes("generateContent")
+    )
+    .map((m) => String(m.name || "").replace(/^models\//, ""));
+
+  for (const candidate of GEMINI_MODEL_PRIORITY) {
+    if (validNames.includes(candidate)) return candidate;
+  }
+  const anyFlash = validNames.find(
+    (name) => /gemini-.*flash/i.test(name) && !/tts|live|image|embedding|audio/i.test(name)
+  );
+  return anyFlash || "gemini-2.5-flash";
+}
+
+async function validateAndSaveGeminiKey(rawKey) {
+  if (!isAuthorizedAppHost()) {
+    state.geminiKeyVerified = false;
+    state.geminiLastError = "此網站網域未授權使用 Gemini API Key（僅限本網站 App 使用）";
+    updateSttStatusUI();
+    showToast(state.geminiLastError, 4000);
+    return false;
+  }
+
+  const key = String(rawKey || "").trim();
+  if (!key) {
+    state.geminiApiKey = "";
+    state.geminiKeyVerified = false;
+    state.geminiLastError = "請先填入 Google Gemini API Key";
+    saveGeminiKeyRecord();
+    updateSttStatusUI();
+    showToast("請先填入 Google Gemini API Key！", 3200);
+    return false;
+  }
+
+  if (!/^AIza[0-9A-Za-z_-]{20,}$/.test(key)) {
+    state.geminiApiKey = "";
+    state.geminiKeyVerified = false;
+    state.geminiLastError = "API Key 格式不正確（應為 AIza 開頭的 Google API Key）";
+    saveGeminiKeyRecord();
+    updateSttStatusUI();
+    showToast("API Key 格式不正確（應為 AIza 開頭）！", 3500);
+    return false;
+  }
+
+  state.geminiVerifying = true;
+  state.geminiLastError = "";
+  updateSttStatusUI();
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`,
+      { method: "GET" }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const apiMsg = data?.error?.message || `HTTP ${res.status}`;
+      let friendly = apiMsg;
+      if (/API_KEY_INVALID|API key not valid/i.test(apiMsg)) {
+        friendly = "API Key 無效，請檢查是否複製完整";
+      } else if (/REFERRER|blocked|forbidden/i.test(apiMsg) || res.status === 403) {
+        friendly = `此 Key 被網域限制阻擋（請確認允許 ${window.location.origin}/*）`;
+      }
+      throw new Error(friendly);
+    }
+
+    const pickedModel = pickBestGeminiFlashModel(data.models);
+    state.geminiApiKey = key;
+    state.geminiKeyVerified = true;
+    state.geminiModel = pickedModel;
+    state.geminiLastError = "";
+    state.sttMode = "gemini";
+    state.showGeminiKeyPanel = true;
+
+    if (els.sttEngineSelect) els.sttEngineSelect.value = "gemini";
+    saveGeminiKeyRecord();
+    saveUserSettings();
+    showToast(`✅ Gemini API Key 驗證成功！已啟用雲端辨識（${pickedModel}）`, 3600);
+    return true;
+  } catch (err) {
+    state.geminiApiKey = "";
+    state.geminiKeyVerified = false;
+    state.geminiLastError = err?.message || "無法連線驗證 API Key";
+    if (state.sttMode === "gemini") {
+      state.sttMode = "auto";
+      if (els.sttEngineSelect) els.sttEngineSelect.value = "auto";
+      saveUserSettings();
+    }
+    saveGeminiKeyRecord();
+    showToast(`❌ 驗證失敗：${state.geminiLastError}`, 4200);
+    return false;
+  } finally {
+    state.geminiVerifying = false;
+    updateSttStatusUI();
+  }
+}
+
+function clearGeminiKey() {
+  state.geminiApiKey = "";
+  state.geminiKeyVerified = false;
+  state.geminiLastError = "";
+  if (els.geminiApiKeyInput) els.geminiApiKeyInput.value = "";
+  saveGeminiKeyRecord();
+  if (state.sttMode === "gemini") {
+    state.sttMode = "auto";
+    if (els.sttEngineSelect) els.sttEngineSelect.value = "auto";
+    saveUserSettings();
+  }
+  updateSttStatusUI();
+  showToast("已清除本裝置的 Gemini API Key，並切回自動辨識模式");
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = String(reader.result || "");
+      const idx = result.indexOf(",");
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("讀取錄音檔失敗"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function cleanGeminiMimeType(rawType) {
+  const base = String(rawType || "audio/webm").split(";")[0].trim().toLowerCase();
+  if (/^audio\/(webm|ogg|mp4|mpeg|wav|aac|flac|x-m4a)$/.test(base)) {
+    return base === "audio/x-m4a" ? "audio/mp4" : base;
+  }
+  return "audio/webm";
+}
+
+async function transcribeRecordingWithGemini(sentenceId, blob, jobId) {
+  if (!hasValidGeminiKey()) {
+    const rec = state.recordings[sentenceId];
+    if (rec && rec.jobId === jobId) {
+      rec.status = "error";
+      rec.errorMsg = "尚未驗證 Google Gemini API Key";
+      refreshTranscriptInPlace(sentenceId);
+    }
+    return;
+  }
+
+  try {
+    if (!blob || blob.size < 600) {
+      const rec = state.recordings[sentenceId];
+      if (rec && rec.jobId === jobId) {
+        rec.transcript = "";
+        rec.status = "empty";
+        refreshTranscriptInPlace(sentenceId);
+      }
+      return;
+    }
+
+    const base64Audio = await blobToBase64(blob);
+    const recCheck = state.recordings[sentenceId];
+    if (!recCheck || recCheck.jobId !== jobId) return;
+
+    const mimeType = cleanGeminiMimeType(blob.type);
+    const model = state.geminiModel || "gemini-2.5-flash";
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(state.geminiApiKey)}`;
+
+    const promptText =
+      "你是一位專門聽台灣 5 到 6 歲小朋友朗讀繪本的語音聽寫助手。" +
+      "請忠實聽寫這段錄音中小朋友實際念出的內容，以台灣繁體中文輸出。" +
+      "只輸出實際聽到的文字本身，不要加任何解釋、前綴、引號或標記。" +
+      "不要憑空猜測或補全沒念出來的字；如果沒有清楚人聲或只有雜音，請只輸出空字串。";
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: promptText },
+              {
+                inlineData: {
+                  mimeType,
+                  data: base64Audio,
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0,
+          maxOutputTokens: 120,
+        },
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    const rec = state.recordings[sentenceId];
+    if (!rec || rec.jobId !== jobId) return;
+
+    if (!res.ok) {
+      const apiMsg = data?.error?.message || `HTTP ${res.status}`;
+      let shortErr = apiMsg;
+      if (res.status === 429) shortErr = "免費額度暫時達上限，請稍後再試";
+      else if (res.status === 403 || /REFERRER/i.test(apiMsg)) shortErr = "API Key 網域或權限被拒絕";
+      else if (/API_KEY_INVALID|API key not valid/i.test(apiMsg)) shortErr = "API Key 無效";
+      rec.status = "error";
+      rec.errorMsg = shortErr;
+      refreshTranscriptInPlace(sentenceId);
+      return;
+    }
+
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    let text = parts
+      .map((p) => p?.text || "")
+      .join("")
+      .trim()
+      .replace(/^["「『]+|["」』]+$/g, "")
+      .trim();
+
+    if (/^(無|無聲|沒有聲音|沒有人聲|空字串|（無）|\(無\))$/.test(text)) {
+      text = "";
+    }
+
+    rec.transcript = text;
+    rec.status = text ? "done" : "empty";
+    refreshTranscriptInPlace(sentenceId);
+  } catch (err) {
+    const rec = state.recordings[sentenceId];
+    if (rec && rec.jobId === jobId) {
+      rec.status = "error";
+      rec.errorMsg = err?.message || "網路連線失敗";
+      refreshTranscriptInPlace(sentenceId);
+    }
+  }
+}
+
 function updateSttStatusUI() {
+  const useGemini = shouldUseGemini();
   const useWhisper = shouldUseOfflineWhisper();
+
+  if (els.geminiKeyGroup) {
+    const showKeyBox =
+      state.sttMode === "gemini" ||
+      state.showGeminiKeyPanel ||
+      state.geminiKeyVerified ||
+      Boolean(state.geminiLastError);
+    els.geminiKeyGroup.classList.toggle("hidden", !showKeyBox);
+  }
+  if (els.verifyGeminiKeyBtn) {
+    els.verifyGeminiKeyBtn.disabled = state.geminiVerifying;
+    els.verifyGeminiKeyBtn.textContent = state.geminiVerifying
+      ? "⏳ 驗證中…"
+      : state.geminiKeyVerified
+      ? "✅ 已驗證（重新驗證）"
+      : "✅ 驗證並啟用";
+  }
+  if (els.clearGeminiKeyBtn) {
+    const hasKeyText = Boolean(state.geminiApiKey || (els.geminiApiKeyInput && els.geminiApiKeyInput.value.trim()));
+    els.clearGeminiKeyBtn.classList.toggle("hidden", !hasKeyText);
+  }
+
   if (els.whisperModelGroup) {
     els.whisperModelGroup.classList.toggle("hidden", !useWhisper);
   }
@@ -595,6 +940,23 @@ function updateSttStatusUI() {
 
   const deviceTag = IS_ANDROID ? "偵測為 Android 裝置" : "偵測為非 Android 裝置（iOS／電腦）";
   els.sttStatusLine.classList.remove("is-ready", "is-error");
+
+  if (state.geminiVerifying) {
+    els.sttStatusLine.textContent = "⏳ 正在向 Google 驗證 Gemini API Key…";
+    return;
+  }
+
+  if (useGemini) {
+    els.sttStatusLine.classList.add("is-ready");
+    els.sttStatusLine.textContent = `✅ 目前引擎：Google Gemini 雲端辨識（${state.geminiModel}・Key 已驗證・僅限本網站使用）`;
+    return;
+  }
+
+  if (state.geminiLastError && state.showGeminiKeyPanel) {
+    els.sttStatusLine.classList.add("is-error");
+    els.sttStatusLine.textContent = `⚠️ Gemini Key 未通過驗證（${state.geminiLastError}），目前無法選用 Gemini`;
+    return;
+  }
 
   if (!useWhisper) {
     els.sttStatusLine.textContent = `ℹ️ 目前引擎：瀏覽器原生即時辨識（${deviceTag}）`;
@@ -838,10 +1200,14 @@ async function transcribeRecordingWithWhisper(sentenceId, blob, jobId) {
 function buildTranscriptDisplay(rec, charEmoji, charName) {
   if (!rec) return null;
   if (rec.status === "transcribing") {
-    const loadingText =
-      state.whisperStatus === "loading"
-        ? `⏳ 首次下載離線語音模型中 (${state.whisperLoadPercent}%)… 下載完會自動快取並開始辨識`
-        : `🔍 ${charName}正在仔細聽你剛才念的聲音…`;
+    let loadingText;
+    if (rec.engine === "gemini") {
+      loadingText = `☁️ ${charName}正在請 Google Gemini 仔細聽你剛才念的聲音…`;
+    } else if (state.whisperStatus === "loading") {
+      loadingText = `⏳ 首次下載離線語音模型中 (${state.whisperLoadPercent}%)… 下載完會自動快取並開始辨識`;
+    } else {
+      loadingText = `🔍 ${charName}正在仔細聽你剛才念的聲音…`;
+    }
     return { text: loadingText, extraClass: "is-loading" };
   }
   if (rec.transcript) {
@@ -858,8 +1224,9 @@ function buildTranscriptDisplay(rec, charEmoji, charName) {
   }
   if (rec.status === "error") {
     const detail = rec.errorMsg ? `［${rec.errorMsg}］` : "";
+    const engineLabel = rec.engine === "gemini" ? "Google Gemini 辨識" : "離線語音辨識";
     return {
-      text: `${charEmoji} 離線語音辨識暫時失敗${detail}（沒關係，錄音已經存好，按「🎧 聽我的聲音」一樣可以回放喔！）`,
+      text: `${charEmoji} ${engineLabel}暫時失敗${detail}（沒關係，錄音已經存好，按「🎧 聽我的聲音」一樣可以回放喔！）`,
       extraClass: "is-muted",
     };
   }
@@ -918,7 +1285,10 @@ async function toggleRecording(sentence, cardEl) {
     return;
   }
 
-  const useWhisper = shouldUseOfflineWhisper();
+  const useGemini = shouldUseGemini();
+  const useWhisper = !useGemini && shouldUseOfflineWhisper();
+  const usePostRecordStt = useGemini || useWhisper;
+
   if (useWhisper) {
     // Start loading/verifying the cached Whisper model while Audrey speaks
     warmupWhisper();
@@ -936,9 +1306,9 @@ async function toggleRecording(sentence, cardEl) {
     let liveTranscript = "";
     let committedTranscript = "";
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    // Only run live SpeechRecognition alongside MediaRecorder on non-Whisper devices
+    // Only run live SpeechRecognition alongside MediaRecorder when using native mode
     // (on Android, running both simultaneously causes hardware mic contention).
-    if (!useWhisper && SpeechRec) {
+    if (!usePostRecordStt && SpeechRec) {
       const startSpeechRec = () => {
         try {
           const rec = new SpeechRec();
@@ -977,12 +1347,28 @@ async function toggleRecording(sentence, cardEl) {
       }
       const url = URL.createObjectURL(blob);
 
-      if (useWhisper) {
+      if (useGemini) {
         const jobId = ++state.whisperJobSeq;
         state.recordings[sentence.id] = {
           url,
           transcript: "",
           status: "transcribing",
+          engine: "gemini",
+          jobId,
+        };
+        awardSentenceStar(sentence.id);
+        playSuccessSfx();
+        launchConfetti(42);
+        renderCurrentPage();
+        setTimeout(() => speakText(getPraiseLine()), 350);
+        transcribeRecordingWithGemini(sentence.id, blob, jobId);
+      } else if (useWhisper) {
+        const jobId = ++state.whisperJobSeq;
+        state.recordings[sentence.id] = {
+          url,
+          transcript: "",
+          status: "transcribing",
+          engine: "whisper",
           jobId,
         };
         awardSentenceStar(sentence.id);
@@ -996,6 +1382,7 @@ async function toggleRecording(sentence, cardEl) {
           url,
           transcript: liveTranscript,
           status: liveTranscript ? "done" : "",
+          engine: "native",
         };
         awardSentenceStar(sentence.id);
         playSuccessSfx();
@@ -1726,16 +2113,83 @@ if (els.recordLimitSelect) {
 if (els.sttEngineSelect) {
   els.sttEngineSelect.addEventListener("change", (e) => {
     const val = e.target.value;
+    if (val === "gemini") {
+      if (!isAuthorizedAppHost()) {
+        els.sttEngineSelect.value = state.sttMode;
+        state.geminiLastError = "此網站網域未授權使用 Gemini API Key（僅限本網站 App）";
+        state.showGeminiKeyPanel = true;
+        updateSttStatusUI();
+        showToast(state.geminiLastError, 4000);
+        return;
+      }
+      if (!hasValidGeminiKey()) {
+        // Refuse activating Gemini until a valid API key is verified
+        els.sttEngineSelect.value = state.sttMode;
+        state.showGeminiKeyPanel = true;
+        state.geminiLastError = "請先填入有效的 Gemini API Key 並按下「✅ 驗證並啟用」";
+        updateSttStatusUI();
+        showToast("⚠️ 請先填入 Google Gemini API Key 並驗證通過，才能選用 Gemini 辨識！", 4000);
+        if (els.geminiApiKeyInput) els.geminiApiKeyInput.focus();
+        return;
+      }
+      state.sttMode = "gemini";
+      state.showGeminiKeyPanel = true;
+      state.geminiLastError = "";
+      saveUserSettings();
+      updateSttStatusUI();
+      showToast(`已切換為 Google Gemini 雲端辨識（${state.geminiModel}）`);
+      return;
+    }
+
     if (val === "auto" || val === "whisper" || val === "native") {
       state.sttMode = val;
+      state.showGeminiKeyPanel = false;
+      state.geminiLastError = "";
       saveUserSettings();
-      updateWhisperModelVisibility();
+      updateSttStatusUI();
       if (shouldUseOfflineWhisper()) {
         showToast("已啟用離線 Whisper：錄完音會自動辨識文字！");
         warmupWhisper();
       } else {
         showToast("已切換為瀏覽器原生即時語音辨識");
       }
+    }
+  });
+}
+
+if (els.verifyGeminiKeyBtn) {
+  els.verifyGeminiKeyBtn.addEventListener("click", () => {
+    const raw = els.geminiApiKeyInput ? els.geminiApiKeyInput.value : "";
+    validateAndSaveGeminiKey(raw);
+  });
+}
+
+if (els.clearGeminiKeyBtn) {
+  els.clearGeminiKeyBtn.addEventListener("click", () => {
+    clearGeminiKey();
+  });
+}
+
+if (els.geminiApiKeyInput) {
+  els.geminiApiKeyInput.addEventListener("input", () => {
+    const typed = els.geminiApiKeyInput.value.trim();
+    if (state.geminiKeyVerified && typed !== state.geminiApiKey) {
+      // Editing key invalidates verification until re-verified
+      state.geminiKeyVerified = false;
+      if (state.sttMode === "gemini") {
+        state.sttMode = "auto";
+        if (els.sttEngineSelect) els.sttEngineSelect.value = "auto";
+        saveUserSettings();
+      }
+      saveGeminiKeyRecord();
+    }
+    state.geminiLastError = "";
+    updateSttStatusUI();
+  });
+  els.geminiApiKeyInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      validateAndSaveGeminiKey(els.geminiApiKeyInput.value);
     }
   });
 }
@@ -1771,6 +2225,7 @@ if (els.preloadWhisperBtn) {
 }
 
 function loadUserSettings() {
+  loadSavedGeminiKey();
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
@@ -1788,10 +2243,20 @@ function loadUserSettings() {
           els.recordLimitSelect.value = String(saved.maxRecordSeconds);
         }
       }
-      if (saved.sttMode === "auto" || saved.sttMode === "whisper" || saved.sttMode === "native") {
+      if (
+        saved.sttMode === "auto" ||
+        saved.sttMode === "whisper" ||
+        saved.sttMode === "native" ||
+        (saved.sttMode === "gemini" && hasValidGeminiKey())
+      ) {
         state.sttMode = saved.sttMode;
         if (els.sttEngineSelect) {
           els.sttEngineSelect.value = saved.sttMode;
+        }
+      } else if (saved.sttMode === "gemini" && !hasValidGeminiKey()) {
+        state.sttMode = "auto";
+        if (els.sttEngineSelect) {
+          els.sttEngineSelect.value = "auto";
         }
       }
       if (saved.whisperModel === "Xenova/whisper-tiny" || saved.whisperModel === "Xenova/whisper-base") {
@@ -1802,7 +2267,7 @@ function loadUserSettings() {
       }
     }
   } catch (_) {}
-  updateWhisperModelVisibility();
+  updateSttStatusUI();
 }
 
 function saveUserSettings() {
