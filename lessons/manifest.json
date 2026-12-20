@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-19T14:40:00+08:00",
+  "updatedAt": "2026-12-20T12:12:00+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -120,6 +120,36 @@
       "focusTags": ["圖形辨識", "20以內點數", "減法 10-3", "AABB規律"],
       "coverImage": "lessons/2026-12-19-math-miguo-camping/assets/page1.jpg",
       "dataFile": "lessons/2026-12-19-math-miguo-camping/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-20-zhuyin-keke-shavedice",
+      "date": "2026-12-20",
+      "subject": "zhuyin",
+      "title": "小無尾熊可可的夏日刨冰店",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🐨 ㄅㄆㄇ注音課",
+      "theme": "夏日水果刨冰店",
+      "mainCharacter": "小無尾熊可可",
+      "setting": "涼爽木頭遮陽棚的夏日水果刨冰小攤",
+      "focusTags": ["ㄎ", "ㄏ", "ㄐ", "點數 7"],
+      "coverImage": "lessons/2026-12-20-zhuyin-keke-shavedice/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-20-zhuyin-keke-shavedice/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-20-math-mumu-treehouse",
+      "date": "2026-12-20",
+      "subject": "math",
+      "title": "小海狸木木蓋樹屋",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🦫 趣味數學課",
+      "theme": "小小建築師蓋樹屋",
+      "mainCharacter": "小海狸木木",
+      "setting": "陽光灑落的橡樹草坡與溫馨木頭樹屋",
+      "focusTags": ["半點時鐘", "加法 7+5", "數量比少", "ABB規律"],
+      "coverImage": "lessons/2026-12-20-math-mumu-treehouse/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-20-math-mumu-treehouse/lesson.json",
       "pageCount": 4
     }
   ]
