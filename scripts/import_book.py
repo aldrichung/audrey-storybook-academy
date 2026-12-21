@@ -39,7 +39,9 @@ SEGMENT_END = set("，。！？、；：,.!?;:…")
 OPENING_QUOTES = set("「『（(“‘")
 CLOSING_QUOTES = set("」』）)”’")
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
-MAX_SEGMENT_CHARS = 16  # warn when a read-aloud segment is longer than this
+MAX_SEGMENT_CHARS = 32  # warn when a read-aloud card is longer than this
+MIN_CARD_CHARS = 16
+MAX_CARD_CHARS = 28
 TARGET_PAGE_CHARS = 100
 
 
@@ -143,6 +145,26 @@ PHRASE_FIXES = [
     ("著火", 0, "ㄓㄠˊ"), ("長長", 0, "ㄔㄤˊ"), ("長長", 1, "ㄔㄤˊ"), ("長長", 1, "ㄔㄤˊ"),
 ]
 RISKY_HETERONYMS = set("著行長得樂重還為背數都和教降傳")
+
+
+def merge_segments(segs: list[str], min_chars: int = 16, max_chars: int = 28) -> list[str]:
+    """Combine short clauses so each read-aloud card holds a comfortable amount of text."""
+    out: list[str] = []
+    buf = ""
+    for seg in segs:
+        if buf and len(buf) + len(seg) > max_chars:
+            out.append(buf)
+            buf = ""
+        buf += seg
+        if len(buf) >= min_chars and not buf.endswith(("：", ":")):
+            out.append(buf)
+            buf = ""
+    if buf:
+        if out and len(buf) < min_chars // 2 and len(out[-1]) + len(buf) <= max_chars + 6:
+            out[-1] += buf
+        else:
+            out.append(buf)
+    return out
 
 
 def build_chars(text: str, convert, overrides: dict[str, str], forced: dict[int, str] | None = None):
@@ -279,7 +301,7 @@ def import_book(src: Path, date: str, force: bool, dry_run: bool) -> int:
             sentences = []
             offset = 0
             # keep forced-override indices aligned with segments
-            for si, seg in enumerate(split_segments(clean_text), 1):
+            for si, seg in enumerate(merge_segments(split_segments(clean_text), MIN_CARD_CHARS, MAX_CARD_CHARS), 1):
                 start = clean_text.index(seg.strip()[0], offset) if seg.strip() else offset
                 seg_forced = {idx - start: z for idx, z in forced.items() if start <= idx < start + len(seg)}
                 offset = start + len(seg)
