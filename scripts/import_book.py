@@ -138,11 +138,20 @@ def split_segments(text: str) -> list[str]:
 
 # Common read-aloud fixes (pypinyin picks the dictionary reading, children's books need the particle reading).
 ZHE_EXCEPTIONS = ("睡著", "著急", "著涼", "著火", "著名", "著作", "顯著", "找著", "猜著", "碰著", "著迷")
+PHRASE_FIXES = [
+    ("睡著", 1, "ㄓㄠˊ"), ("找著", 1, "ㄓㄠˊ"), ("猜著", 1, "ㄓㄠˊ"), ("著急", 0, "ㄓㄠˊ"), ("著涼", 0, "ㄓㄠˊ"),
+    ("著火", 0, "ㄓㄠˊ"), ("長長", 0, "ㄔㄤˊ"), ("長長", 1, "ㄔㄤˊ"), ("長長", 1, "ㄔㄤˊ"),
+]
 RISKY_HETERONYMS = set("著行長得樂重還為背數都和教降傳")
 
 
 def build_chars(text: str, convert, overrides: dict[str, str], forced: dict[int, str] | None = None):
     zs = convert(text)
+    for phrase, off, z in PHRASE_FIXES:
+        start = text.find(phrase)
+        while start != -1:
+            zs[start + off] = z
+            start = text.find(phrase, start + 1)
     for idx, c in enumerate(text):
         if c == "著" and idx > 0 and is_cjk(text[idx - 1]):
             in_exception = any(

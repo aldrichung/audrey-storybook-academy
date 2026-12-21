@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-21T12:12:00+08:00",
+  "updatedAt": "2026-12-21T20:59:57+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -12,7 +12,12 @@
       "theme": "貓咪早晨吃點心",
       "mainCharacter": "小貓咪波波",
       "setting": "溫馨的家裡餐桌",
-      "focusTags": ["ㄅ", "ㄇ", "點數", "生活短句"],
+      "focusTags": [
+        "ㄅ",
+        "ㄇ",
+        "點數",
+        "生活短句"
+      ],
       "coverImage": "lessons/2026-12-17-zhuyin-bobo-snack/assets/page1.jpg",
       "dataFile": "lessons/2026-12-17-zhuyin-bobo-snack/lesson.json",
       "pageCount": 4
@@ -27,7 +32,12 @@
       "theme": "春日草地野餐",
       "mainCharacter": "小兔子蜜蜜",
       "setting": "陽光春天大草地",
-      "focusTags": ["10以內點數", "加法 4+3", "減法 8-2", "ABAB規律"],
+      "focusTags": [
+        "10以內點數",
+        "加法 4+3",
+        "減法 8-2",
+        "ABAB規律"
+      ],
       "coverImage": "lessons/2026-12-17-math-mimi-picnic/assets/page1.jpg",
       "dataFile": "lessons/2026-12-17-math-mimi-picnic/lesson.json",
       "pageCount": 4
@@ -42,7 +52,12 @@
       "theme": "蝴蝶秘密花園",
       "mainCharacter": "小蝴蝶菲菲",
       "setting": "露珠閃閃的秘密花園",
-      "focusTags": ["ㄈ", "ㄆ", "ㄌ", "點數"],
+      "focusTags": [
+        "ㄈ",
+        "ㄆ",
+        "ㄌ",
+        "點數"
+      ],
       "coverImage": "lessons/2026-12-18-zhuyin-feifei-garden/assets/page1.jpg",
       "dataFile": "lessons/2026-12-18-zhuyin-feifei-garden/lesson.json",
       "pageCount": 4
@@ -57,7 +72,12 @@
       "theme": "太空星星郵差",
       "mainCharacter": "小企鵝球球",
       "setting": "粉彩星空與雲朵星球",
-      "focusTags": ["整點時鐘", "加法 6+5", "數量比多", "減法 9-4"],
+      "focusTags": [
+        "整點時鐘",
+        "加法 6+5",
+        "數量比多",
+        "減法 9-4"
+      ],
       "coverImage": "lessons/2026-12-18-math-qiuqiu-postman/assets/page1.jpg",
       "dataFile": "lessons/2026-12-18-math-qiuqiu-postman/lesson.json",
       "pageCount": 4
@@ -72,7 +92,12 @@
       "theme": "海獺經營彩虹烘焙坊",
       "mainCharacter": "小海獺泡芙",
       "setting": "暖呼呼的木頭彩虹烘焙屋",
-      "focusTags": ["ㄆ", "ㄈ", "ㄉ", "點數 5"],
+      "focusTags": [
+        "ㄆ",
+        "ㄈ",
+        "ㄉ",
+        "點數 5"
+      ],
       "coverImage": "lessons/2026-12-18-zhuyin-otter-bakery/assets/page1.jpg",
       "dataFile": "lessons/2026-12-18-zhuyin-otter-bakery/lesson.json",
       "pageCount": 4
@@ -87,7 +112,12 @@
       "theme": "森林蒸氣小火車旅程",
       "mainCharacter": "小貓頭鷹咕咕",
       "setting": "綠意盎然的魔法森林車站",
-      "focusTags": ["整點時鐘", "比多比少", "加法 6+5", "ABC規律"],
+      "focusTags": [
+        "整點時鐘",
+        "比多比少",
+        "加法 6+5",
+        "ABC規律"
+      ],
       "coverImage": "lessons/2026-12-18-math-owl-train/assets/page1.jpg",
       "dataFile": "lessons/2026-12-18-math-owl-train/lesson.json",
       "pageCount": 4
@@ -102,7 +132,12 @@
       "theme": "海邊撿貝殼尋寶",
       "mainCharacter": "小刺蝟跳跳",
       "setting": "金黃陽光與粉彩浪花的海邊沙灘",
-      "focusTags": ["ㄊ", "ㄋ", "ㄍ", "點數 8"],
+      "focusTags": [
+        "ㄊ",
+        "ㄋ",
+        "ㄍ",
+        "點數 8"
+      ],
       "coverImage": "lessons/2026-12-19-zhuyin-tiaotiao-beach/assets/page1.jpg",
       "dataFile": "lessons/2026-12-19-zhuyin-tiaotiao-beach/lesson.json",
       "pageCount": 4
@@ -117,7 +152,12 @@
       "theme": "星空露營夜",
       "mainCharacter": "小狐狸米果",
       "setting": "群山環繞的柔和星空露營草坡",
-      "focusTags": ["圖形辨識", "20以內點數", "減法 10-3", "AABB規律"],
+      "focusTags": [
+        "圖形辨識",
+        "20以內點數",
+        "減法 10-3",
+        "AABB規律"
+      ],
       "coverImage": "lessons/2026-12-19-math-miguo-camping/assets/page1.jpg",
       "dataFile": "lessons/2026-12-19-math-miguo-camping/lesson.json",
       "pageCount": 4
@@ -132,7 +172,12 @@
       "theme": "夏日水果刨冰店",
       "mainCharacter": "小無尾熊可可",
       "setting": "涼爽木頭遮陽棚的夏日水果刨冰小攤",
-      "focusTags": ["ㄎ", "ㄏ", "ㄐ", "點數 7"],
+      "focusTags": [
+        "ㄎ",
+        "ㄏ",
+        "ㄐ",
+        "點數 7"
+      ],
       "coverImage": "lessons/2026-12-20-zhuyin-keke-shavedice/assets/page1.jpg",
       "dataFile": "lessons/2026-12-20-zhuyin-keke-shavedice/lesson.json",
       "pageCount": 4
@@ -147,7 +192,12 @@
       "theme": "小小建築師蓋樹屋",
       "mainCharacter": "小海狸木木",
       "setting": "陽光灑落的橡樹草坡與溫馨木頭樹屋",
-      "focusTags": ["半點時鐘", "加法 7+5", "數量比少", "ABB規律"],
+      "focusTags": [
+        "半點時鐘",
+        "加法 7+5",
+        "數量比少",
+        "ABB規律"
+      ],
       "coverImage": "lessons/2026-12-20-math-mumu-treehouse/assets/page1.jpg",
       "dataFile": "lessons/2026-12-20-math-mumu-treehouse/lesson.json",
       "pageCount": 4
@@ -162,7 +212,12 @@
       "theme": "海底水族館探險",
       "mainCharacter": "小海豚奇奇",
       "setting": "陽光灑落的藍綠色海底玻璃水族館",
-      "focusTags": ["ㄑ", "ㄒ", "ㄓ", "點數 9"],
+      "focusTags": [
+        "ㄑ",
+        "ㄒ",
+        "ㄓ",
+        "點數 9"
+      ],
       "coverImage": "lessons/2026-12-21-zhuyin-qiqi-aquarium/assets/page1.jpg",
       "dataFile": "lessons/2026-12-21-zhuyin-qiqi-aquarium/lesson.json",
       "pageCount": 4
@@ -177,10 +232,34 @@
       "theme": "農場採橘子",
       "mainCharacter": "小柴犬麻糬",
       "setting": "金色秋日陽光的山坡橘子果園",
-      "focusTags": ["分類配對", "加法 8+5", "減法 9-3", "一樣多比較"],
+      "focusTags": [
+        "分類配對",
+        "加法 8+5",
+        "減法 9-3",
+        "一樣多比較"
+      ],
       "coverImage": "lessons/2026-12-21-math-mashu-orchard/assets/page1.jpg",
       "dataFile": "lessons/2026-12-21-math-mashu-orchard/lesson.json",
       "pageCount": 4
+    },
+    {
+      "id": "2026-12-21-story-hedgehog-star-lantern",
+      "date": "2026-12-21",
+      "subject": "story",
+      "title": "小刺蝟的星星燈籠",
+      "subtitle": "5～6 歲專屬・說故事繪本",
+      "badge": "🦔 說故事課",
+      "theme": "小刺蝟做星星燈籠",
+      "mainCharacter": "小刺蝟刺刺",
+      "setting": "夜晚的森林與星光湖邊",
+      "focusTags": [
+        "說故事",
+        "跟讀",
+        "勇敢嘗試"
+      ],
+      "coverImage": "lessons/2026-12-21-story-hedgehog-star-lantern/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-21-story-hedgehog-star-lantern/lesson.json",
+      "pageCount": 5
     }
   ]
 }
