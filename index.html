@@ -63,8 +63,8 @@
       <div class="setting-group">
         <label for="sttEngineSelect">🧠 跟讀語音辨識方式：</label>
         <select id="sttEngineSelect">
-          <option value="auto" selected>自動（預設・依系統選擇：Android 離線 Whisper／iOS・電腦原生）</option>
-          <option value="gemini">Google Gemini 雲端辨識（最準，需驗證 API Key）</option>
+          <option value="gemini" selected>Google Gemini 雲端辨識（預設・最準，需驗證 API Key）</option>
+          <option value="auto">自動（依系統選擇：Android 離線 Whisper／iOS・電腦原生）</option>
           <option value="whisper">一律使用離線 Whisper（先錄音再辨識）</option>
           <option value="native">瀏覽器原生即時辨識（不下載模型）</option>
         </select>
@@ -284,6 +284,6 @@
   <!-- Toast Banner -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="app.js?v=20261221-1"></script>
+  <script src="app.js?v=20261221-2"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@ const STORAGE_KEY = "audrey_storybook_academy_progress_v1";
 const SETTINGS_KEY = "audrey_storybook_academy_settings_v1";
 const SETTINGS_DEFAULTS_VERSION = 2;
 const DEFAULT_SPEECH_RATE = 0.8;
-const DEFAULT_STT_MODE = "auto";
+const DEFAULT_STT_MODE = "gemini";
 const TTS_CALIBRATION_KEY = "audrey_storybook_academy_tts_cal_v1";
 const DEFAULT_TTS_BASE_MS = 235;
 const GEMINI_KEY_STORAGE = "audrey_storybook_academy_gemini_v1";
@@ -1343,11 +1343,6 @@ async function validateAndSaveGeminiKey(rawKey) {
       err?.name === "AbortError"
         ? "驗證連線逾時，請確認網路後再試一次"
         : err?.message || "無法連線驗證 API Key";
-    if (state.sttMode === "gemini") {
-      state.sttMode = "auto";
-      if (els.sttEngineSelect) els.sttEngineSelect.value = "auto";
-      saveUserSettings();
-    }
     saveGeminiKeyRecord();
     showToast(`❌ 驗證失敗：${state.geminiLastError}`, 4200);
     return false;
@@ -1634,9 +1629,21 @@ function updateSttStatusUI() {
     return;
   }
 
-  if (state.geminiLastError && state.showGeminiKeyPanel) {
+  if (state.geminiLastError && (state.sttMode === "gemini" || state.showGeminiKeyPanel)) {
     els.sttStatusLine.classList.add("is-error");
-    els.sttStatusLine.textContent = `⚠️ Gemini Key 未通過驗證（${state.geminiLastError}），目前無法選用 Gemini`;
+    els.sttStatusLine.textContent = `⚠️ Gemini Key 未通過驗證（${state.geminiLastError}），未驗證前暫用瀏覽器原生辨識`;
+    return;
+  }
+
+  if (state.sttMode === "gemini") {
+    if (!isAuthorizedAppHost()) {
+      els.sttStatusLine.classList.add("is-error");
+      els.sttStatusLine.textContent =
+        "⚠️ 此網站網域未授權使用 Gemini API Key（僅限本網站 App），目前暫用瀏覽器原生辨識";
+      return;
+    }
+    els.sttStatusLine.textContent =
+      "🔑 預設使用 Google Gemini 雲端辨識：請在上方填入 API Key 並按「✅ 驗證並啟用」（未驗證前暫用瀏覽器原生辨識）";
     return;
   }
 
@@ -3026,21 +3033,16 @@ if (els.sttEngineSelect) {
         showToast(state.geminiLastError, 4000);
         return;
       }
-      if (!hasValidGeminiKey()) {
-        // Refuse activating Gemini until a valid API key is verified
-        els.sttEngineSelect.value = state.sttMode;
-        state.showGeminiKeyPanel = true;
-        state.geminiLastError = "請先填入有效的 Gemini API Key 並按下「✅ 驗證並啟用」";
-        updateSttStatusUI();
-        showToast("⚠️ 請先填入 Google Gemini API Key 並驗證通過，才能選用 Gemini 辨識！", 4000);
-        if (els.geminiApiKeyInput) els.geminiApiKeyInput.focus();
-        return;
-      }
       state.sttMode = "gemini";
       state.showGeminiKeyPanel = true;
       state.geminiLastError = "";
       saveUserSettings();
       updateSttStatusUI();
+      if (!hasValidGeminiKey()) {
+        showToast("🔑 請在下方填入 Google Gemini API Key 並按下「✅ 驗證並啟用」喔！", 4000);
+        if (els.geminiApiKeyInput) els.geminiApiKeyInput.focus();
+        return;
+      }
       showToast(`已切換為 Google Gemini 雲端辨識（${state.geminiModel}）`);
       return;
     }
@@ -3080,11 +3082,6 @@ if (els.geminiApiKeyInput) {
     if (state.geminiKeyVerified && typed !== state.geminiApiKey) {
       // Editing key invalidates verification until re-verified
       state.geminiKeyVerified = false;
-      if (state.sttMode === "gemini") {
-        state.sttMode = "auto";
-        if (els.sttEngineSelect) els.sttEngineSelect.value = "auto";
-        saveUserSettings();
-      }
       saveGeminiKeyRecord();
     }
     state.geminiLastError = "";
@@ -3155,9 +3152,14 @@ function loadUserSettings() {
           saved.sttMode === "auto" ||
           saved.sttMode === "whisper" ||
           saved.sttMode === "native" ||
-          (saved.sttMode === "gemini" && hasValidGeminiKey())
+          saved.sttMode === "gemini"
         ) {
-          state.sttMode = saved.sttMode;
+          if (savedVersion < SETTINGS_DEFAULTS_VERSION && saved.sttMode === "auto") {
+            state.sttMode = DEFAULT_STT_MODE;
+            needsMigrationSave = true;
+          } else {
+            state.sttMode = saved.sttMode;
+          }
         } else {
           state.sttMode = DEFAULT_STT_MODE;
         }
