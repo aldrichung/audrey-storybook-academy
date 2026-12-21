@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_PATH = ROOT / "lessons" / "manifest.json"
 
-ALLOWED_SUBJECTS = {"zhuyin", "math"}
+ALLOWED_SUBJECTS = {"zhuyin", "math", "story"}
 ALLOWED_GAME_TYPES = {"bopomofo", "count", "add", "subtract", "compare", "pattern", "choice"}
 ZHUYIN_CHARS = set("ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦˊˇˋ˙")
 
@@ -98,8 +98,13 @@ def main() -> int:
                     fail(errors, f"[{lid}] Invalid Zhuyin in titleChars: {item}")
 
         pages = lesson.get("pages", [])
-        if not isinstance(pages, list) or len(pages) != 4:
-            fail(errors, f"[{lid}] Expected exactly 4 pages, found {len(pages) if isinstance(pages, list) else 'invalid'}")
+        is_story = subject == "story"
+        if is_story:
+            page_ok = isinstance(pages, list) and 2 <= len(pages) <= 20
+        else:
+            page_ok = isinstance(pages, list) and len(pages) == 4
+        if not page_ok:
+            fail(errors, f"[{lid}] Invalid page count: {len(pages) if isinstance(pages, list) else 'invalid'} (story: 2-20 pages, others: exactly 4)")
             continue
 
         for p_idx, page in enumerate(pages, start=1):
@@ -122,6 +127,10 @@ def main() -> int:
                         fail(errors, f"[{lid}] Page {p_idx} ({s_id}): invalid Zhuyin {ch}")
 
             game = page.get("game")
+            if is_story:
+                if game is not None:
+                    fail(errors, f"[{lid}] Page {p_idx}: story lessons must not have a game")
+                continue
             if not isinstance(game, dict):
                 fail(errors, f"[{lid}] Page {p_idx} missing game object")
                 continue

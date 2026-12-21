@@ -233,7 +233,7 @@ function getCompletedLessonCount() {
 
 function getLessonTotalStars(lesson) {
   if (!lesson || !lesson.pages) return 0;
-  return lesson.pages.reduce((acc, p) => acc + p.sentences.length + 1, 0);
+  return lesson.pages.reduce((acc, p) => acc + p.sentences.length + (p.game ? 1 : 0), 0);
 }
 
 function getLessonEarnedStars() {
@@ -2422,12 +2422,24 @@ function getSortedLessons() {
   return [...state.manifest.lessons].sort((a, b) => {
     if (a.date !== b.date) return b.date.localeCompare(a.date);
     if (a.subject === b.subject) return b.id.localeCompare(a.id);
-    return a.subject === "zhuyin" ? -1 : 1;
+    return SUBJECT_ORDER.indexOf(a.subject) - SUBJECT_ORDER.indexOf(b.subject);
   });
 }
 
+const SUBJECT_ORDER = ["zhuyin", "math", "story"];
+
 function formatSubjectLabel(subject) {
-  return subject === "math" ? "🔢 趣味數學" : "📖 ㄅㄆㄇ注音";
+  if (subject === "math") return "🔢 趣味數學";
+  if (subject === "story") return "📚 說故事";
+  return "📖 ㄅㄆㄇ注音";
+}
+
+function selectSubjectFilter(filter) {
+  state.activeFilter = filter;
+  els.subjectTabs.querySelectorAll(".tab-btn").forEach((b) =>
+    b.classList.toggle("active", b.dataset.filter === filter)
+  );
+  renderShelfGrid();
 }
 
 function renderHome() {
@@ -2438,7 +2450,8 @@ function renderHome() {
   // Latest Zhuyin & Latest Math for Today's Dual Spotlight
   const latestZhuyin = lessons.find((l) => l.subject === "zhuyin");
   const latestMath = lessons.find((l) => l.subject === "math");
-  const featured = [latestZhuyin, latestMath].filter(Boolean);
+  const latestStory = lessons.find((l) => l.subject === "story");
+  const featured = [latestZhuyin, latestMath, latestStory].filter(Boolean);
 
   if (featured.length) {
     const newestDate = featured.map((l) => l.date).sort().reverse()[0];
@@ -2587,7 +2600,7 @@ function renderProgressBar() {
   lesson.pages.forEach((p, idx) => {
     const dot = document.createElement("div");
     const pageDone =
-      p.sentences.every((s) => state.sentenceStars[s.id]) && Boolean(state.gameStars[p.id]);
+      p.sentences.every((s) => state.sentenceStars[s.id]) && (!p.game || Boolean(state.gameStars[p.id]));
     dot.className = "progress-dot";
     if (idx === state.currentPage) dot.classList.add("active");
     else if (pageDone) dot.classList.add("done");
@@ -2613,6 +2626,9 @@ function renderCurrentPage() {
 
   const charEmoji = lesson.characterEmoji || "✨";
   const charName = lesson.characterName || "老師";
+  const isStory = lesson.subject === "story";
+  els.storyScreen.classList.toggle("story-book-mode", isStory);
+  document.getElementById("gameCard").classList.toggle("hidden", isStory || !page.game);
 
   // Render Sentences
   els.sentencesList.innerHTML = "";
@@ -2624,7 +2640,23 @@ function renderCurrentPage() {
 
     const textRow = document.createElement("div");
     textRow.className = "sentence-text-row";
-    s.chars.forEach((item, idx) => textRow.appendChild(buildZhuyinEl(item, idx)));
+    s.chars.forEach((item, idx) => {
+      const el = buildZhuyinEl(item, idx);
+      const prev = textRow.lastElementChild;
+      if (prev && !item.z && /[，。！？、；：」』）”’…]/.test(item.c)) {
+        // keep closing punctuation glued to the previous character (no orphan line wraps)
+        let glue = prev;
+        if (!prev.classList.contains("zy-glue")) {
+          glue = document.createElement("span");
+          glue.className = "zy-glue";
+          textRow.replaceChild(glue, prev);
+          glue.appendChild(prev);
+        }
+        glue.appendChild(el);
+      } else {
+        textRow.appendChild(el);
+      }
+    });
     card.appendChild(textRow);
 
     const actions = document.createElement("div");
@@ -2693,7 +2725,7 @@ function renderCurrentPage() {
     els.sentencesList.appendChild(card);
   });
 
-  renderMiniGame(page);
+  if (page.game) renderMiniGame(page);
 
   els.prevPageBtn.disabled = state.currentPage === 0;
   els.nextPageBtn.textContent =
@@ -2869,6 +2901,9 @@ function showFinale() {
   els.finaleStars.textContent = `${stars} / ${totalStars}`;
   els.finaleRecs.textContent = `${recsCount} 句`;
   els.finaleGames.textContent = `${gamesCount} / ${lesson.pages.length}`;
+  if (els.finaleGames.parentElement) {
+    els.finaleGames.parentElement.classList.toggle("hidden", lesson.subject === "story");
+  }
 
   const summaryItems = (lesson.parentSummaryPoints || [])
     .map((pt) => `• ${pt}`)
@@ -2889,7 +2924,9 @@ function showFinale() {
     els.nextPairedLessonBtn.textContent =
       paired.subject === "math"
         ? `🔢 接著上今日數學課：《${paired.title}》`
-        : `📖 接著上今日注音課：《${paired.title}》`;
+        : paired.subject === "story"
+          ? `📚 接著讀今日故事：《${paired.title}》`
+          : `📖 接著上今日注音課：《${paired.title}》`;
     els.nextPairedLessonBtn.onclick = () => openLesson(paired.id);
   } else {
     els.nextPairedLessonBtn.classList.add("hidden");
@@ -2925,11 +2962,14 @@ els.finaleHomeBtn.addEventListener("click", goHome);
 els.subjectTabs.addEventListener("click", (e) => {
   const btn = e.target.closest(".tab-btn");
   if (!btn) return;
-  state.activeFilter = btn.dataset.filter;
-  els.subjectTabs.querySelectorAll(".tab-btn").forEach((b) =>
-    b.classList.toggle("active", b === btn)
-  );
-  renderShelfGrid();
+  selectSubjectFilter(btn.dataset.filter);
+});
+
+document.querySelectorAll(".hub-card").forEach((card) => {
+  card.addEventListener("click", () => {
+    selectSubjectFilter(card.dataset.filter);
+    document.getElementById("shelfSection").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 });
 
 els.startStoryBtn.addEventListener("click", () => {
@@ -2946,6 +2986,7 @@ els.prevPageBtn.addEventListener("click", () => {
   if (state.currentPage > 0) {
     state.currentPage--;
     renderCurrentPage();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 });
 
@@ -2954,6 +2995,7 @@ els.nextPageBtn.addEventListener("click", () => {
   if (state.currentPage < state.currentLesson.pages.length - 1) {
     state.currentPage++;
     renderCurrentPage();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   } else {
     showFinale();
   }

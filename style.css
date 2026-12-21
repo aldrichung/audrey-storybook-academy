@@ -410,9 +410,14 @@ body {
 }
 
 /* Today's Featured Grid */
+.zy-glue {
+  display: inline-flex;
+  white-space: nowrap;
+}
+
 .today-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
   gap: 20px;
 }
 
@@ -1646,5 +1651,132 @@ body.hide-zhuyin .zy-bpmf {
 
   .hero-title {
     font-size: 1.48rem;
+  }
+}
+
+
+/* ========================
+   Subject Hub (3 entrances) & Story mode
+   ======================== */
+.subject-hub {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.hub-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 22px 12px;
+  border: 0;
+  border-radius: var(--radius-xl);
+  color: #fff;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: transform 0.12s ease-out;
+}
+
+.hub-card:hover,
+.hub-card:active {
+  transform: translateY(-3px) scale(1.02);
+}
+
+.hub-emoji {
+  font-size: 3rem;
+  line-height: 1.1;
+}
+
+.hub-name {
+  font-size: 1.5rem;
+  font-weight: 900;
+}
+
+.hub-desc {
+  font-size: 1rem;
+  font-weight: 700;
+  opacity: 0.92;
+}
+
+.hub-zhuyin {
+  background: linear-gradient(180deg, #ff85a6 0%, #ff618b 100%);
+  border-bottom: 5px solid var(--pink-dark);
+}
+
+.hub-math {
+  background: linear-gradient(180deg, #6bd4be 0%, #48b8a0 100%);
+  border-bottom: 5px solid var(--mint-dark);
+}
+
+.hub-story {
+  background: linear-gradient(180deg, #b99aff 0%, #9770f0 100%);
+  border-bottom: 5px solid var(--lavender-dark);
+}
+
+.card-subject-pill.story {
+  background: #f1eaff;
+  color: var(--lavender-dark);
+  border: 2px solid #cdb9ff;
+}
+
+.card-cta.story {
+  background: linear-gradient(180deg, #b99aff 0%, #9770f0 100%);
+  border-bottom: 4px solid var(--lavender-dark);
+}
+
+/* Story reading: large, comfortable type for children (about 100 chars per page) */
+.story-book-mode .zy-char {
+  font-size: 3rem;
+  line-height: 1.15;
+}
+
+.story-book-mode .zy-punct {
+  font-size: 2.6rem;
+}
+
+.story-book-mode .zy-stack {
+  font-size: 1.15rem;
+}
+
+.story-book-mode .zy-neutral {
+  font-size: 1rem;
+}
+
+.story-book-mode .zy-tone {
+  font-size: 1.2rem;
+}
+
+.story-book-mode .zy-bpmf {
+  min-width: 26px;
+}
+
+.story-book-mode .sentence-text-row {
+  gap: 10px 6px;
+}
+
+.story-book-mode .sentence-card {
+  padding: 18px 20px;
+}
+
+@media (max-width: 720px) {
+  .subject-hub {
+    grid-template-columns: 1fr;
+  }
+
+  .hub-card {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 14px;
+    padding: 14px 20px;
+  }
+
+  .story-book-mode .zy-char {
+    font-size: 2.5rem;
+  }
+
+  .story-book-mode .zy-stack {
+    font-size: 1rem;
   }
 }

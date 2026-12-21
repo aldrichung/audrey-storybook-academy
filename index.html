@@ -133,23 +133,39 @@
         </div>
       </div>
 
+      <!-- Subject Hub -->
+      <div class="section-block">
+        <div class="subject-hub">
+          <button type="button" class="hub-card hub-zhuyin" data-filter="zhuyin">
+            <span class="hub-emoji">📖</span><span class="hub-name">注音課程</span><span class="hub-desc">ㄅㄆㄇ 一起念</span>
+          </button>
+          <button type="button" class="hub-card hub-math" data-filter="math">
+            <span class="hub-emoji">🔢</span><span class="hub-name">數學課程</span><span class="hub-desc">數數算一算</span>
+          </button>
+          <button type="button" class="hub-card hub-story" data-filter="story">
+            <span class="hub-emoji">📚</span><span class="hub-name">說故事課程</span><span class="hub-desc">聽故事、跟著念</span>
+          </button>
+        </div>
+      </div>
+
       <!-- Today's Featured Dual Lessons -->
       <div class="section-block">
         <div class="section-heading">
-          <h2>✨ 今日最新雙課程</h2>
+          <h2>✨ 今日最新課程</h2>
           <span class="section-date" id="latestDateBadge"></span>
         </div>
         <div class="today-grid" id="todayGrid"></div>
       </div>
 
       <!-- Full Bookshelf with Subject Tabs -->
-      <div class="section-block">
+      <div class="section-block" id="shelfSection">
         <div class="shelf-header">
           <h2>📚 繪本書架</h2>
           <div class="subject-tabs" id="subjectTabs">
             <button type="button" class="tab-btn active" data-filter="all">🌟 全部課程</button>
             <button type="button" class="tab-btn" data-filter="zhuyin">📖 ㄅㄆㄇ注音館</button>
             <button type="button" class="tab-btn" data-filter="math">🔢 趣味數學館</button>
+            <button type="button" class="tab-btn" data-filter="story">📚 說故事館</button>
           </div>
         </div>
         <div class="shelf-grid" id="shelfGrid"></div>
