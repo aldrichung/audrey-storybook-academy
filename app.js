@@ -3,6 +3,9 @@
 
 const STORAGE_KEY = "audrey_storybook_academy_progress_v1";
 const SETTINGS_KEY = "audrey_storybook_academy_settings_v1";
+const SETTINGS_DEFAULTS_VERSION = 2;
+const DEFAULT_SPEECH_RATE = 0.8;
+const DEFAULT_STT_MODE = "auto";
 const TTS_CALIBRATION_KEY = "audrey_storybook_academy_tts_cal_v1";
 const DEFAULT_TTS_BASE_MS = 235;
 const GEMINI_KEY_STORAGE = "audrey_storybook_academy_gemini_v1";
@@ -60,9 +63,9 @@ const state = {
   currentLesson: null,
   currentPage: 0,
   showZhuyin: true,
-  rate: 0.85,
+  rate: DEFAULT_SPEECH_RATE,
   maxRecordSeconds: 30,
-  sttMode: "auto", // "auto" | "gemini" | "whisper" | "native"
+  sttMode: DEFAULT_STT_MODE, // "auto" | "gemini" | "whisper" | "native"
   whisperModel: "Xenova/whisper-tiny",
   selectedVoiceURI: "",
   voices: [],
@@ -631,7 +634,7 @@ function getTtsVoiceKey() {
 }
 
 function getCalibratedMsPerWeight(voiceKey, rate) {
-  const safeRate = Math.max(0.5, Math.min(2.0, Number(rate) || 0.85));
+  const safeRate = Math.max(0.5, Math.min(2.0, Number(rate) || DEFAULT_SPEECH_RATE));
   const rateBucket = safeRate.toFixed(2);
   const cal = state.ttsCalibration || {};
   const exact = Number(cal[`${voiceKey}::${rateBucket}`]);
@@ -651,7 +654,7 @@ function recordTtsCalibration(voiceKey, rate, measuredMsPerWeight) {
     return;
   }
   const clamped = Math.min(750, Math.max(110, measuredMsPerWeight));
-  const safeRate = Math.max(0.5, Math.min(2.0, Number(rate) || 0.85));
+  const safeRate = Math.max(0.5, Math.min(2.0, Number(rate) || DEFAULT_SPEECH_RATE));
   const rateBucket = safeRate.toFixed(2);
   if (!state.ttsCalibration || typeof state.ttsCalibration !== "object") {
     state.ttsCalibration = {};
@@ -2985,11 +2988,20 @@ els.voiceSelect.addEventListener("change", (e) => {
   state.selectedVoiceURI = e.target.value;
 });
 
+function updateRateUI() {
+  if (els.rateRange) {
+    els.rateRange.value = String(state.rate);
+  }
+  if (els.rateLabel) {
+    const hint =
+      state.rate <= 0.75 ? "（慢慢念）" : state.rate <= 0.92 ? "（適合 5～6 歲）" : "（正常速度）";
+    els.rateLabel.textContent = `${state.rate.toFixed(2)}x${hint}`;
+  }
+}
+
 els.rateRange.addEventListener("input", (e) => {
   state.rate = parseFloat(e.target.value);
-  const hint =
-    state.rate <= 0.75 ? "（慢慢念）" : state.rate <= 0.92 ? "（適合 5～6 歲）" : "（正常速度）";
-  els.rateLabel.textContent = `${state.rate.toFixed(2)}x${hint}`;
+  updateRateUI();
   saveUserSettings();
 });
 
@@ -3119,47 +3131,56 @@ if (els.preloadWhisperBtn) {
 function loadUserSettings() {
   state.ttsCalibration = loadTtsCalibration();
   loadSavedGeminiKey();
+  state.rate = DEFAULT_SPEECH_RATE;
+  state.sttMode = DEFAULT_STT_MODE;
+  let needsMigrationSave = false;
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) {
       const saved = JSON.parse(raw);
-      if (typeof saved.rate === "number" && saved.rate >= 0.6 && saved.rate <= 1.15) {
-        state.rate = saved.rate;
-        els.rateRange.value = String(saved.rate);
-        const hint =
-          state.rate <= 0.75 ? "（慢慢念）" : state.rate <= 0.92 ? "（適合 5～6 歲）" : "（正常速度）";
-        els.rateLabel.textContent = `${state.rate.toFixed(2)}x${hint}`;
-      }
-      if (typeof saved.maxRecordSeconds === "number" && saved.maxRecordSeconds >= 0) {
-        state.maxRecordSeconds = saved.maxRecordSeconds;
-        if (els.recordLimitSelect) {
-          els.recordLimitSelect.value = String(saved.maxRecordSeconds);
+      if (saved && typeof saved === "object") {
+        const savedVersion = Number(saved.defaultsVersion) || 1;
+        if (typeof saved.rate === "number" && saved.rate >= 0.6 && saved.rate <= 1.15) {
+          if (savedVersion < SETTINGS_DEFAULTS_VERSION && Math.abs(saved.rate - 0.85) < 0.001) {
+            state.rate = DEFAULT_SPEECH_RATE;
+            needsMigrationSave = true;
+          } else {
+            state.rate = saved.rate;
+          }
         }
-      }
-      if (
-        saved.sttMode === "auto" ||
-        saved.sttMode === "whisper" ||
-        saved.sttMode === "native" ||
-        (saved.sttMode === "gemini" && hasValidGeminiKey())
-      ) {
-        state.sttMode = saved.sttMode;
-        if (els.sttEngineSelect) {
-          els.sttEngineSelect.value = saved.sttMode;
+        if (typeof saved.maxRecordSeconds === "number" && saved.maxRecordSeconds >= 0) {
+          state.maxRecordSeconds = saved.maxRecordSeconds;
         }
-      } else if (saved.sttMode === "gemini" && !hasValidGeminiKey()) {
-        state.sttMode = "auto";
-        if (els.sttEngineSelect) {
-          els.sttEngineSelect.value = "auto";
+        if (
+          saved.sttMode === "auto" ||
+          saved.sttMode === "whisper" ||
+          saved.sttMode === "native" ||
+          (saved.sttMode === "gemini" && hasValidGeminiKey())
+        ) {
+          state.sttMode = saved.sttMode;
+        } else {
+          state.sttMode = DEFAULT_STT_MODE;
         }
-      }
-      if (saved.whisperModel === "Xenova/whisper-tiny" || saved.whisperModel === "Xenova/whisper-base") {
-        state.whisperModel = saved.whisperModel;
-        if (els.whisperModelSelect) {
-          els.whisperModelSelect.value = saved.whisperModel;
+        if (saved.whisperModel === "Xenova/whisper-tiny" || saved.whisperModel === "Xenova/whisper-base") {
+          state.whisperModel = saved.whisperModel;
         }
       }
     }
   } catch (_) {}
+
+  updateRateUI();
+  if (els.recordLimitSelect) {
+    els.recordLimitSelect.value = String(state.maxRecordSeconds);
+  }
+  if (els.sttEngineSelect) {
+    els.sttEngineSelect.value = state.sttMode;
+  }
+  if (els.whisperModelSelect) {
+    els.whisperModelSelect.value = state.whisperModel;
+  }
+  if (needsMigrationSave) {
+    saveUserSettings();
+  }
   updateSttStatusUI();
   if (shouldUseGemini() && state.geminiNeedsSpeedUpgrade) {
     maybeUpgradeGeminiModelForSpeed();
@@ -3171,6 +3192,7 @@ function saveUserSettings() {
     localStorage.setItem(
       SETTINGS_KEY,
       JSON.stringify({
+        defaultsVersion: SETTINGS_DEFAULTS_VERSION,
         rate: state.rate,
         maxRecordSeconds: state.maxRecordSeconds,
         sttMode: state.sttMode,
