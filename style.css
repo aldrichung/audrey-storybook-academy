@@ -1726,39 +1726,7 @@ body.hide-zhuyin .zy-bpmf {
   border-bottom: 4px solid var(--lavender-dark);
 }
 
-/* Story reading: comfortable (not oversized) type; each card holds a few clauses */
-.story-book-mode .zy-char {
-  font-size: 2.3rem;
-  line-height: 1.15;
-}
 
-.story-book-mode .zy-punct {
-  font-size: 2rem;
-}
-
-.story-book-mode .zy-stack {
-  font-size: 0.9rem;
-}
-
-.story-book-mode .zy-neutral {
-  font-size: 0.8rem;
-}
-
-.story-book-mode .zy-tone {
-  font-size: 0.95rem;
-}
-
-.story-book-mode .zy-bpmf {
-  min-width: 20px;
-}
-
-.story-book-mode .sentence-text-row {
-  gap: 8px 4px;
-}
-
-.story-book-mode .sentence-card {
-  padding: 16px 18px;
-}
 @media (max-width: 720px) {
   .subject-hub {
     grid-template-columns: 1fr;
@@ -1769,13 +1737,5 @@ body.hide-zhuyin .zy-bpmf {
     justify-content: flex-start;
     gap: 14px;
     padding: 14px 20px;
-  }
-
-  .story-book-mode .zy-char {
-    font-size: 2rem;
-  }
-
-  .story-book-mode .zy-stack {
-    font-size: 0.85rem;
   }
 }

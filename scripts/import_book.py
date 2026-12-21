@@ -249,8 +249,8 @@ def check_book(book: dict, folder: Path) -> list[str]:
     if slug and not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", slug):
         errors.append("slug 只能用小寫英文、數字與 -（例如 bunny-moon-boat）")
     pages = book.get("pages")
-    if not isinstance(pages, list) or not (2 <= len(pages) <= 20):
-        errors.append("pages 必須是 2～20 頁的陣列")
+    if not isinstance(pages, list) or len(pages) < 1:
+        errors.append("pages 必須是至少 1 頁的陣列")
         return errors
     for i, p in enumerate(pages, 1):
         text = str(p.get("text", "")).strip()

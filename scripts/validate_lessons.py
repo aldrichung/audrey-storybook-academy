@@ -100,11 +100,11 @@ def main() -> int:
         pages = lesson.get("pages", [])
         is_story = subject == "story"
         if is_story:
-            page_ok = isinstance(pages, list) and 2 <= len(pages) <= 20
+            page_ok = isinstance(pages, list) and len(pages) >= 1
         else:
             page_ok = isinstance(pages, list) and len(pages) == 4
         if not page_ok:
-            fail(errors, f"[{lid}] Invalid page count: {len(pages) if isinstance(pages, list) else 'invalid'} (story: 2-20 pages, others: exactly 4)")
+            fail(errors, f"[{lid}] Invalid page count: {len(pages) if isinstance(pages, list) else 'invalid'} (story: any number of pages, others: exactly 4)")
             continue
 
         for p_idx, page in enumerate(pages, start=1):
