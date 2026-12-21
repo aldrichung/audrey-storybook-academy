@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-20T12:12:00+08:00",
+  "updatedAt": "2026-12-21T12:12:00+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -150,6 +150,36 @@
       "focusTags": ["半點時鐘", "加法 7+5", "數量比少", "ABB規律"],
       "coverImage": "lessons/2026-12-20-math-mumu-treehouse/assets/page1.jpg",
       "dataFile": "lessons/2026-12-20-math-mumu-treehouse/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-21-zhuyin-qiqi-aquarium",
+      "date": "2026-12-21",
+      "subject": "zhuyin",
+      "title": "小海豚奇奇的海底水族館",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🐬 ㄅㄆㄇ注音課",
+      "theme": "海底水族館探險",
+      "mainCharacter": "小海豚奇奇",
+      "setting": "陽光灑落的藍綠色海底玻璃水族館",
+      "focusTags": ["ㄑ", "ㄒ", "ㄓ", "點數 9"],
+      "coverImage": "lessons/2026-12-21-zhuyin-qiqi-aquarium/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-21-zhuyin-qiqi-aquarium/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-21-math-mashu-orchard",
+      "date": "2026-12-21",
+      "subject": "math",
+      "title": "小柴犬麻糬的農場採橘子",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🐕 趣味數學課",
+      "theme": "農場採橘子",
+      "mainCharacter": "小柴犬麻糬",
+      "setting": "金色秋日陽光的山坡橘子果園",
+      "focusTags": ["分類配對", "加法 8+5", "減法 9-3", "一樣多比較"],
+      "coverImage": "lessons/2026-12-21-math-mashu-orchard/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-21-math-mashu-orchard/lesson.json",
       "pageCount": 4
     }
   ]
