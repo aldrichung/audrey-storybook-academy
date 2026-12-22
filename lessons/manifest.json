@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-21T21:41:44+08:00",
+  "updatedAt": "2026-12-22T12:18:20+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -260,6 +260,46 @@
       "coverImage": "lessons/2026-12-21-story-hedgehog-star-lantern/assets/page1.jpg",
       "dataFile": "lessons/2026-12-21-story-hedgehog-star-lantern/lesson.json",
       "pageCount": 5
+    },
+    {
+      "id": "2026-12-22-zhuyin-nuannuan-hotspring",
+      "date": "2026-12-22",
+      "subject": "zhuyin",
+      "title": "小水豚暖暖的溫泉村",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "♨️ ㄅㄆㄇ注音課",
+      "theme": "溫泉水豚度假村",
+      "mainCharacter": "小水豚暖暖",
+      "setting": "霧氣暖暖的檜木露天溫泉度假村",
+      "focusTags": [
+        "ㄕ",
+        "ㄖ",
+        "ㄔ",
+        "點數 6"
+      ],
+      "coverImage": "lessons/2026-12-22-zhuyin-nuannuan-hotspring/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-22-zhuyin-nuannuan-hotspring/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-22-math-diandian-balloon",
+      "date": "2026-12-22",
+      "subject": "math",
+      "title": "小長頸鹿點點的熱氣球",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🦒 趣味數學課",
+      "theme": "熱氣球環遊天空",
+      "mainCharacter": "小長頸鹿點點",
+      "setting": "粉彩雲朵與彩虹飄浮的晴朗天空",
+      "focusTags": [
+        "空間位置",
+        "加法 8+6",
+        "AAB規律",
+        "減法 10-6"
+      ],
+      "coverImage": "lessons/2026-12-22-math-diandian-balloon/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-22-math-diandian-balloon/lesson.json",
+      "pageCount": 4
     }
   ]
 }
