@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-23T12:08:00+08:00",
+  "updatedAt": "2026-12-23T15:45:21+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -340,6 +340,24 @@
       "coverImage": "lessons/2026-12-23-math-mianmian-concert/assets/page1.jpg",
       "dataFile": "lessons/2026-12-23-math-mianmian-concert/lesson.json",
       "pageCount": 4
+    },
+    {
+      "id": "2026-12-23-story-ugly-duckling",
+      "date": "2026-12-23",
+      "subject": "story",
+      "title": "醜小鴨",
+      "subtitle": "5～6 歲專屬・說故事繪本",
+      "badge": "🦢 說故事課",
+      "theme": "接納自我與勇敢成長",
+      "mainCharacter": "灰撲撲的醜小鴨",
+      "setting": "鄉間莊園的護城河與春天花園",
+      "focusTags": [
+        "說故事",
+        "跟讀"
+      ],
+      "coverImage": "lessons/2026-12-23-story-ugly-duckling/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-23-story-ugly-duckling/lesson.json",
+      "pageCount": 8
     }
   ]
 }
