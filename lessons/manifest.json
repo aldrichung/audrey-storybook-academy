@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-22T12:18:20+08:00",
+  "updatedAt": "2026-12-23T12:08:00+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -299,6 +299,46 @@
       ],
       "coverImage": "lessons/2026-12-22-math-diandian-balloon/assets/page1.jpg",
       "dataFile": "lessons/2026-12-22-math-diandian-balloon/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-23-zhuyin-sisi-flower-shop",
+      "date": "2026-12-23",
+      "subject": "zhuyin",
+      "title": "小紅鶴絲絲的花店",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🦩 ㄅㄆㄇ注音課",
+      "theme": "花店小幫手",
+      "mainCharacter": "小紅鶴絲絲",
+      "setting": "陽光灑落的玻璃屋溫馨花店",
+      "focusTags": [
+        "ㄗ",
+        "ㄘ",
+        "ㄙ",
+        "點數 10"
+      ],
+      "coverImage": "lessons/2026-12-23-zhuyin-sisi-flower-shop/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-23-zhuyin-sisi-flower-shop/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-23-math-mianmian-concert",
+      "date": "2026-12-23",
+      "subject": "math",
+      "title": "小綿羊綿綿的音樂會",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🐑 趣味數學課",
+      "theme": "音樂會大合奏",
+      "mainCharacter": "小綿羊綿綿",
+      "setting": "掛著粉彩布旗的木頭小劇院音樂廳",
+      "focusTags": [
+        "整點時鐘",
+        "20以內點數",
+        "數量比多",
+        "ABC規律"
+      ],
+      "coverImage": "lessons/2026-12-23-math-mianmian-concert/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-23-math-mianmian-concert/lesson.json",
       "pageCount": 4
     }
   ]
