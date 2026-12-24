@@ -24,10 +24,13 @@ jobs:
       - name: Validate all lessons
         run: python3 scripts/validate_lessons.py
 
-      - name: Check lessons-only allowlist & auto-merge
+      - name: Validate all concepts & narrative content
+        run: python3 scripts/validate_content.py
+
+      - name: Check content-only allowlist & auto-merge
         if: >-
           github.event.pull_request.head.repo.full_name == github.repository &&
-          startsWith(github.head_ref, 'lessons/') &&
+          (startsWith(github.head_ref, 'lessons/') || startsWith(github.head_ref, 'concepts/') || startsWith(github.head_ref, 'narrative/')) &&
           !github.event.pull_request.draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -43,13 +46,17 @@ jobs:
           fi
 
           while IFS= read -r file; do
-            if [[ "$file" != lessons/* ]]; then
-              echo "::error::Refusing auto-merge because file outside lessons/ was modified: ${file}"
-              exit 1
-            fi
+            case "$file" in
+              lessons/*|concepts/*|narrative/*)
+                ;;
+              *)
+                echo "::error::Refusing auto-merge because file outside lessons/, concepts/, narrative/ was modified: ${file}"
+                exit 1
+                ;;
+            esac
           done <<< "$FILES"
 
-          echo "Verified all changed files are strictly within lessons/:"
+          echo "Verified all changed files are strictly within lessons/, concepts/, or narrative/:"
           echo "$FILES"
 
           gh pr merge "${PR_NUMBER}" \

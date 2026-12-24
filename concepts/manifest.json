@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-25T12:00:00+08:00",
+  "concepts": [
+    {
+      "id": "sunset",
+      "word": "夕陽",
+      "category": "sky",
+      "coverImage": "concepts/sunset/assets/1.png",
+      "dataFile": "concepts/sunset/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "sunrise",
+      "word": "日出",
+      "category": "sky",
+      "coverImage": "concepts/sunrise/assets/1.png",
+      "dataFile": "concepts/sunrise/concept.json",
+      "addedAt": "2026-12-25"
+    }
+  ]
+}
