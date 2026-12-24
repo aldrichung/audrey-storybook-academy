@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-23T15:45:21+08:00",
+  "updatedAt": "2026-12-24T12:12:48+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -358,6 +358,46 @@
       "coverImage": "lessons/2026-12-23-story-ugly-duckling/assets/page1.jpg",
       "dataFile": "lessons/2026-12-23-story-ugly-duckling/lesson.json",
       "pageCount": 8
+    },
+    {
+      "id": "2026-12-24-zhuyin-lulu-umbrella-parade",
+      "date": "2026-12-24",
+      "subject": "zhuyin",
+      "title": "小浣熊露露的彩虹傘遊行",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🦝 ㄅㄆㄇ注音課",
+      "theme": "雨天彩虹傘遊行",
+      "mainCharacter": "小浣熊露露",
+      "setting": "細雨滴答的綠樹林蔭木屋小徑",
+      "focusTags": [
+        "ㄧ",
+        "ㄨ",
+        "ㄩ",
+        "點數 11"
+      ],
+      "coverImage": "lessons/2026-12-24-zhuyin-lulu-umbrella-parade/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-24-zhuyin-lulu-umbrella-parade/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-24-math-tangtang-cotton-candy",
+      "date": "2026-12-24",
+      "subject": "math",
+      "title": "小獨角獸糖糖的棉花糖工坊",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🦄 趣味數學課",
+      "theme": "雲朵棉花糖工坊",
+      "mainCharacter": "小獨角獸糖糖",
+      "setting": "軟綿綿粉彩雲朵上的甜心棉花糖工坊",
+      "focusTags": [
+        "圖形辨識",
+        "加法 9+5",
+        "減法 10-4",
+        "AABB規律"
+      ],
+      "coverImage": "lessons/2026-12-24-math-tangtang-cotton-candy/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-24-math-tangtang-cotton-candy/lesson.json",
+      "pageCount": 4
     }
   ]
 }
