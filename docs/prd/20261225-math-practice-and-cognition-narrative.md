@@ -85,10 +85,10 @@
 **分類**(種子 30 個,示例):天空與天氣(夕陽、彩虹、閃電)、地點(湖泊、農舍、燈塔、郵局、醫院、消防局)、交通(渡輪、救護車、纜車)、職業(消防員、郵差、農夫)、生活物品與食物、情緒。
 
 **Acceptance Criteria**
-- `concepts/<id>/concept.json` 通過驗證:有 `word`、注音 `chars`、`definition`、≥ 2 張 `photos`(每張含 `file`、`credit`、`license`、`sourceUrl`)、≥ 1 個 `contrast`(對照概念 id 存在)。
+- `concepts/<id>/concept.json` 通過驗證:有 `word`、`definition`、`contrast[].note`、`useSentences[].text`,**以上所有文字欄位皆須有逐字台灣教育部標準注音 `chars`**(串接後與原文一字不差,標點 `z` 為空字串,沿用 `validate_lessons.py` 規則);介面所有說明文字顯示注音。另有 ≥ 2 張 `photos`(每張含 `file`、`credit`、`license`、`sourceUrl`)、≥ 1 個 `contrast`(對照概念 id 存在)。
 - 授權僅限 CC0 / CC BY / CC BY-SA / 公有領域 / 家長自行提供;介面頁尾可顯示作者與授權。
 - 四步皆可完成;狀態寫入進度(`seen` → `matched` → `used`)。
-- 照片 ≤ 300 KB、寬 ≤ 1200px,壓縮規則寫入驗證。
+- 情緒類概念使用人物表情照片,照片下方顯示文字敘述(含注音)。- 照片 ≤ 300 KB、寬 ≤ 1200px,壓縮規則寫入驗證。
 - 概念進度頁顯示每個概念的狀態,「不熟」超過 7 天自動排入複習。
 
 ### F3 看圖說故事(5 階梯)
@@ -137,7 +137,7 @@
   "id": "sunset", "word": "夕陽",
   "chars": [{"c":"夕","z":"ㄒㄧˋ"},{"c":"陽","z":"ㄧㄤˊ"}],
   "category": "sky", "definition": "傍晚太陽慢慢下山,天空變橘紅色。",
-  "definitionChars": [],
+  "definitionChars": [{"c":"傍","z":"ㄅㄤˋ"}],  // 必填,整句逐字注音
   "photos": [{"file":"assets/1.jpg","caption":"海邊的夕陽","credit":"…","license":"CC BY 4.0","sourceUrl":"…","photoType":"real"}],
   "contrast": [{"id":"sunrise","note":"早上太陽升起"}],
   "useSentences": [{"text":"傍晚天空有美麗的夕陽。","correct":true}]
