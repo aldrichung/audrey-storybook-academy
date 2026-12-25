@@ -24,6 +24,15 @@ jobs:
       - name: Validate lessons before deploy
         run: python3 scripts/validate_lessons.py
 
+      - name: Validate concepts & narrative before deploy
+        run: python3 scripts/validate_content.py
+
+      - name: Verify content directories are present
+        run: |
+          test -f lessons/manifest.json
+          test -f concepts/manifest.json
+          test -f narrative/manifest.json
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 

@@ -1,0 +1,55 @@
+{
+  "id": "sunset-beach-walk",
+  "title": "海邊看夕陽",
+  "titleChars": [
+    { "c": "海", "z": "ㄏㄞˇ" },
+    { "c": "邊", "z": "ㄅㄧㄢ" },
+    { "c": "看", "z": "ㄎㄢˋ" },
+    { "c": "夕", "z": "ㄒㄧˋ" },
+    { "c": "陽", "z": "ㄧㄤˊ" }
+  ],
+  "image": "assets/scene.png",
+  "imageCredit": "Audrey繪本學堂內建範例圖",
+  "imageLicense": "家長自行提供",
+  "imageSourceUrl": "local://parent-provided/sunset-beach-walk",
+  "concepts": ["sunset"],
+  "q1": [
+    {
+      "prompt": "天空現在是什麼顏色？",
+      "options": [
+        { "t": "橘紅色", "correct": true },
+        { "t": "全黑色", "correct": false },
+        { "t": "亮綠色", "correct": false }
+      ]
+    },
+    {
+      "prompt": "小朋友在哪裡？",
+      "options": [
+        { "t": "在海邊", "correct": true },
+        { "t": "在教室", "correct": false },
+        { "t": "在山洞", "correct": false }
+      ]
+    }
+  ],
+  "sentenceChoice": [
+    { "t": "小朋友在海邊看夕陽。", "correct": true },
+    { "t": "小狗在公園睡午覺。", "correct": false },
+    { "t": "小朋友在廚房煮晚餐。", "correct": false }
+  ],
+  "blocks": {
+    "who": ["小朋友", "小貓咪", "郵差叔叔"],
+    "where": ["在海邊", "在公園", "在學校"],
+    "what": ["看夕陽", "踢足球", "畫圖畫"],
+    "answer": {
+      "who": "小朋友",
+      "where": "在海邊",
+      "what": "看夕陽"
+    }
+  },
+  "rubric": {
+    "who": ["小朋友", "小孩", "女孩", "男孩", "孩子"],
+    "where": ["海邊", "沙灘", "海岸"],
+    "what": ["看夕陽", "看太陽", "散步", "看風景"],
+    "sceneDescription": "傍晚橘紅色的天空下，小朋友在海邊沙灘上看夕陽。"
+  }
+}
