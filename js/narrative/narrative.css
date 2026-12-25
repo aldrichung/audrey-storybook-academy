@@ -1,4 +1,4 @@
-/* 看圖說故事（階梯 1～4）獨立樣式 — 1024x768 平板友善、三色固定色塊、>=48px 觸控區 */
+/* 看圖說故事（階梯 1～5）獨立樣式 — 1024x768 平板友善、三色固定色塊、>=48px 觸控區 */
 
 .narrative-root {
   --nr-who-bg: #e7f1ff;
@@ -708,3 +708,395 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== 階梯 5 自由說與設定頁樣式（Issue #28） ===== */
+.nr-hero-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 280px;
+}
+
+.nr-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.nr-bar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nr-btn-settings {
+  background: #f5f0ff;
+  border-color: #c8b2fa;
+  color: #4f2da8;
+}
+
+.nr-btn-step5 {
+  background: linear-gradient(180deg, #ff9ec7 0%, #e75c96 100%);
+  border-color: #c23c74;
+  border-bottom: 4px solid #c23c74;
+  color: #ffffff;
+}
+
+.nr-btn-record {
+  background: linear-gradient(180deg, #ff7b9c 0%, #e14b72 100%);
+  border-color: #bc3256;
+  border-bottom: 4px solid #bc3256;
+  color: #ffffff;
+}
+
+.nr-btn-stop {
+  background: linear-gradient(180deg, #ffb45c 0%, #e37e19 100%);
+  border-color: #ba610a;
+  border-bottom: 4px solid #ba610a;
+  color: #ffffff;
+}
+
+.nr-card-actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nr-stat-badge.is-step5 {
+  background: #fff0f6;
+  border-color: #f7b2cf;
+  color: #a62b60;
+}
+
+.nr-step-pill.is-locked {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+/* 提示卡漸進撤除與閃爍提示 */
+.nr-step5-hints {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #fcf9ff;
+  border: 2px solid #e3d6fe;
+  border-radius: 18px;
+  padding: 12px 14px;
+}
+
+.nr-step5-hint-caption {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #5432ab;
+}
+
+.nr-hint-cards-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.nr-hint-card {
+  min-height: 58px;
+  border-radius: 16px;
+  border: 3px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.12rem;
+  font-weight: 900;
+  text-align: center;
+  padding: 8px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.nr-hint-card.role-who {
+  background: var(--nr-who-bg);
+  border-color: var(--nr-who-border);
+  color: var(--nr-who-ink);
+}
+
+.nr-hint-card.role-where {
+  background: var(--nr-where-bg);
+  border-color: var(--nr-where-border);
+  color: var(--nr-where-ink);
+}
+
+.nr-hint-card.role-what {
+  background: var(--nr-what-bg);
+  border-color: var(--nr-what-border);
+  color: var(--nr-what-ink);
+}
+
+.nr-hint-card.is-question-only {
+  font-size: 1.65rem;
+}
+
+@keyframes nrGentleFlash {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(240, 125, 34, 0.35);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 8px rgba(240, 125, 34, 0.16);
+  }
+}
+
+.nr-hint-card.is-flashing {
+  animation: nrGentleFlash 1.1s ease-in-out infinite;
+  outline: 3px solid #f59e0b;
+}
+
+.nr-hint-hidden-banner {
+  background: #e9fbf4;
+  border: 2px solid #68d0bc;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 1rem;
+  font-weight: 900;
+  color: #166857;
+}
+
+/* 錄音控制與回放 */
+.nr-recorder-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: #fff8f2;
+  border: 2px solid #f0dac6;
+}
+
+.nr-recording-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #ffe8ee;
+  border: 2px solid #f38ba8;
+  color: #a12046;
+  font-size: 0.94rem;
+  font-weight: 900;
+}
+
+.nr-playback-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nr-playback-wrap audio {
+  width: 100%;
+  max-width: 100%;
+  height: 44px;
+}
+
+.nr-privacy-note {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #775f53;
+}
+
+/* Gemini 評分結果卡 */
+.nr-score-card {
+  border-radius: 18px;
+  padding: 14px 16px;
+  border: 2.5px solid #cfd8dc;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nr-score-card.is-pass {
+  background: #e9fbf4;
+  border-color: #5cc4b0;
+  color: #155c4d;
+}
+
+.nr-score-card.is-encourage {
+  background: #fff8ea;
+  border-color: #f3bd5b;
+  color: #7a4a09;
+}
+
+.nr-score-headline {
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+
+.nr-score-transcript {
+  background: #ffffff;
+  border: 2px solid rgba(0, 0, 0, 0.08);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.nr-score-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nr-check-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  border: 2px solid transparent;
+}
+
+.nr-check-pill.is-hit {
+  background: #dff8ef;
+  border-color: #6bc8b5;
+  color: #155c4d;
+}
+
+.nr-check-pill.is-tip {
+  background: #fff3d6;
+  border-color: #e9b956;
+  color: #824d0b;
+}
+
+.nr-score-text,
+.nr-score-hint {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.nr-score-upgrade {
+  background: #f4edff;
+  border: 2px solid #c9b4fb;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #4f2da8;
+}
+
+/* 家長備援面板 */
+.nr-parent-fallback {
+  background: #f5f2ff;
+  border: 2.5px solid #c9b5fb;
+  border-radius: 18px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nr-parent-fallback-title {
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: #4f2da8;
+}
+
+.nr-parent-fallback-msg {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #5b4a78;
+}
+
+/* 設定頁面板 */
+.nr-settings-card {
+  background: #ffffff;
+  border: 3px solid #dfd0fe;
+  border-radius: var(--radius-xl, 28px);
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: var(--shadow, 0 12px 32px rgba(130, 86, 56, 0.12));
+}
+
+.nr-settings-title {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 900;
+  color: #4f2da8;
+}
+
+.nr-settings-desc {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink-soft, #755b50);
+  line-height: 1.5;
+}
+
+.nr-key-status {
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 0.98rem;
+  font-weight: 800;
+  border: 2px solid transparent;
+}
+
+.nr-key-status.is-set {
+  background: #e7fbf4;
+  border-color: #65cbb6;
+  color: #155c4d;
+}
+
+.nr-key-status.is-empty {
+  background: #fff7e6;
+  border-color: #f0c265;
+  color: #7c4a00;
+}
+
+.nr-settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nr-settings-label {
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.nr-settings-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 50px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 2.5px solid #d7c7fc;
+  font-size: 1.05rem;
+  font-family: inherit;
+  background: #fcfaff;
+  color: var(--ink, #3e2b24);
+}
+
+.nr-security-box {
+  background: #fffaf0;
+  border: 2px solid #f0d295;
+  border-radius: 16px;
+  padding: 14px 16px;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: #5b4325;
+}
+
+.nr-security-box ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.nr-security-box code {
+  background: rgba(125, 87, 219, 0.1);
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 0.9em;
+}
+
