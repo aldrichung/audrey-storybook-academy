@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-24T12:12:48+08:00",
+  "updatedAt": "2026-12-25T12:13:39+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -397,6 +397,46 @@
       ],
       "coverImage": "lessons/2026-12-24-math-tangtang-cotton-candy/assets/page1.jpg",
       "dataFile": "lessons/2026-12-24-math-tangtang-cotton-candy/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-25-zhuyin-duoduo-night-market",
+      "date": "2026-12-25",
+      "subject": "zhuyin",
+      "title": "小象朵朵的夜市撈金魚",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🐘 ㄅㄆㄇ注音課",
+      "theme": "夜市撈金魚",
+      "mainCharacter": "小象朵朵",
+      "setting": "掛滿暖黃色紙燈籠的台灣溫馨夜市",
+      "focusTags": [
+        "ㄚ",
+        "ㄛ",
+        "ㄜ",
+        "點數 12"
+      ],
+      "coverImage": "lessons/2026-12-25-zhuyin-duoduo-night-market/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-25-zhuyin-duoduo-night-market/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-25-math-pipi-pottery",
+      "date": "2026-12-25",
+      "subject": "math",
+      "title": "小恐龍皮皮的陶藝工坊",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🦕 趣味數學課",
+      "theme": "手作陶藝小工坊",
+      "mainCharacter": "小恐龍皮皮",
+      "setting": "陽光灑落的溫暖木頭手作陶藝工坊",
+      "focusTags": [
+        "半點時鐘",
+        "加法 12+5",
+        "減法 16-4",
+        "數量比多"
+      ],
+      "coverImage": "lessons/2026-12-25-math-pipi-pottery/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-25-math-pipi-pottery/lesson.json",
       "pageCount": 4
     }
   ]
