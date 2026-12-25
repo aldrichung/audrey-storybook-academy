@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <title>Issue #26 Concepts Flashcards E2E & Unit Tests (1024x768)</title>
+  <style>
+    html, body { margin: 0; padding: 0; }
+    #appFrame { width: 1024px; height: 768px; border: 0; display: block; }
+  </style>
+</head>
+<body>
+  <iframe id="appFrame" width="1024" height="768"></iframe>
+  <pre id="conceptsTestOutput">Running...</pre>
+  <script type="module">
+    import {
+      isConceptDueForReview,
+      resolveConceptAsset,
+      upgradeConceptState,
+      getDaysSince,
+    } from "../js/concepts/store.js";
+    import { renderRubyText } from "../js/concepts/zhuyin.js";
+
+    const checks = [];
+    const uncaughtErrors = [];
+
+    function assert(cond, msg) {
+      if (!cond) throw new Error(msg || "Assertion failed");
+    }
+
+    async function waitFor(predicate, timeoutMs, label) {
+      const start = Date.now();
+      while (Date.now() - start < timeoutMs) {
+        try {
+          const val = predicate();
+          if (val) return val;
+        } catch (_) {}
+        await new Promise((r) => setTimeout(r, 80));
+      }
+      throw new Error(`Timed out waiting for: ${label}`);
+    }
+
+    async function step(name, fn) {
+      try {
+        const detail = await fn();
+        checks.push({ name, passed: true, detail: detail || null });
+      } catch (err) {
+        checks.push({ name, passed: false, error: err && err.message ? err.message : String(err) });
+      }
+    }
+
+    function checkTabletLayout(doc, win, label) {
+      assert(doc.documentElement.scrollWidth <= win.innerWidth, `${label}: horizontal overflow ${doc.documentElement.scrollWidth} > ${win.innerWidth}`);
+      const buttons = Array.from(doc.querySelectorAll("#modeHost button")).filter((b) => {
+        const style = win.getComputedStyle(b);
+        return style.display !== "none" && style.visibility !== "hidden" && b.offsetParent !== null;
+      });
+      assert(buttons.length > 0, `${label}: expected visible buttons`);
+      for (const b of buttons) {
+        const r = b.getBoundingClientRect();
+        assert(r.width >= 48 && r.height >= 48, `${label}: button too small (${Math.round(r.width)}x${Math.round(r.height)}) text=${b.textContent.slice(0, 20)}`);
+      }
+      return { buttonCount: buttons.length, scrollWidth: doc.documentElement.scrollWidth };
+    }
+
+    function checkAllUiChineseHasRuby(doc, label) {
+      // 檢查所有 .cp-ruby-line 中的中文國字是否皆位於 <ruby> 內且有非空 <rt>
+      const root = doc.querySelector("#modeHost .concepts-root");
+      assert(Boolean(root), `${label}: .concepts-root missing`);
+      const rubies = Array.from(root.querySelectorAll("ruby.cp-ruby"));
+      assert(rubies.length > 0, `${label}: no <ruby> elements rendered`);
+      for (const rb of rubies) {
+        const rt = rb.querySelector("rt");
+        assert(rt && rt.textContent.trim().length > 0, `${label}: empty <rt> in ruby ${rb.textContent}`);
+      }
+      // 檢查不在 .cp-photo-credit / .cp-photo-license / .cp-choice-meta 的可見文字節點沒有裸露國字
+      const cjkRe = /[\u4e00-\u9fff]/;
+      const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const bareChars = [];
+      let node;
+      while ((node = walker.nextNode())) {
+        const text = (node.nodeValue || "").trim();
+        if (!text || !cjkRe.test(text)) continue;
+        const parent = node.parentElement;
+        if (!parent) continue;
+        if (parent.closest("ruby.cp-ruby")) continue;
+        if (parent.closest(".cp-photo-credit, .cp-photo-license, .cp-choice-meta")) continue;
+        bareChars.push(`${parent.className}:${text}`);
+      }
+      assert(bareChars.length === 0, `${label}: bare CJK text without <ruby>: ${bareChars.join(" | ")}`);
+      return { rubyCount: rubies.length };
+    }
+
+    try {
+      // 1. Pure unit tests for store.js & zhuyin.js
+      await step("Unit: 7-day review rule & state upgrade never downgrades", async () => {
+        const now = new Date(2026, 11, 25); // 2026-12-25
+        assert(getDaysSince("2026-12-17", now) === 8, "days diff should be 8");
+        assert(isConceptDueForReview({ state: "seen", lastSeen: "2026-12-17" }, now) === true, "8 days seen -> due");
+        assert(isConceptDueForReview({ state: "matched", lastSeen: "2026-12-10" }, now) === true, "15 days matched -> due");
+        assert(isConceptDueForReview({ state: "seen", lastSeen: "2026-12-18" }, now) === false, "7 days seen -> not overdue");
+        assert(isConceptDueForReview({ state: "seen", lastSeen: "2026-12-20" }, now) === false, "5 days seen -> not overdue");
+        assert(isConceptDueForReview({ state: "used", lastSeen: "2026-01-01" }, now) === false, "used -> never due");
+        assert(isConceptDueForReview(null, now) === false, "unseen -> not due");
+
+        // Mock store for upgradeConceptState
+        const bag = { concepts: {} };
+        const mockStore = {
+          get: (p, def) => (p === "concepts" ? bag.concepts : def),
+          set: (p, v) => { bag.concepts[p[1]] = v; },
+        };
+        upgradeConceptState("sunset", "seen", mockStore, now);
+        assert(bag.concepts.sunset.state === "seen" && bag.concepts.sunset.lastSeen === "2026-12-25");
+        upgradeConceptState("sunset", "used", mockStore, now);
+        assert(bag.concepts.sunset.state === "used");
+        upgradeConceptState("sunset", "seen", mockStore, now);
+        assert(bag.concepts.sunset.state === "used", "must not downgrade from used to seen");
+
+        assert(resolveConceptAsset("sunset", "assets/1.png") === "concepts/sunset/assets/1.png");
+        assert(resolveConceptAsset("sunset", "../secret.png") === "", "path traversal must be blocked");
+
+        const rubyEl = renderRubyText("認識新事物！");
+        assert(rubyEl.querySelectorAll("ruby").length === 5, "5 Chinese chars should have 5 <ruby>");
+        return { verified: true };
+      });
+
+      // Seed localStorage: sunrise seen > 7 days ago -> should appear in Review section; sunset unseen
+      localStorage.clear();
+      localStorage.setItem(
+        "audrey.progress.v2",
+        JSON.stringify({
+          version: 2,
+          migratedFromV1: true,
+          lessons: {},
+          badges: {},
+          math: { level: 1, history: [], weakTypes: {}, streakPassCount: 0 },
+          concepts: {
+            sunrise: { state: "seen", lastSeen: "2026-01-01" },
+          },
+          narrative: {},
+          settings: { autoLevelUp: true },
+        })
+      );
+
+      const frame = document.getElementById("appFrame");
+      const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+      frame.src = "../index.html";
+      await loaded;
+
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+
+      win.addEventListener("error", (e) => uncaughtErrors.push(e.message || String(e)));
+      win.addEventListener("unhandledrejection", (e) => uncaughtErrors.push(String(e.reason)));
+
+      await waitFor(
+        () => {
+          const home = doc.getElementById("homeScreen");
+          const btn = doc.querySelector('#modeMenuGrid [data-mode-id="concepts"]');
+          return home && !home.classList.contains("hidden") && btn && !btn.classList.contains("is-placeholder");
+        },
+        8000,
+        "homeScreen visible and concepts mode registered (non-placeholder)"
+      );
+
+      await step("E2E: Enter concepts mode, verify list, 7-day review section, category filter, zhuyin toggle & 1024x768 layout", async () => {
+        doc.querySelector('#modeMenuGrid [data-mode-id="concepts"]').click();
+        await waitFor(
+          () => doc.querySelector('#modeHost [data-concepts-view="list"] .cp-card'),
+          6000,
+          "concepts list rendered"
+        );
+
+        const reviewSec = doc.querySelector('#modeHost [data-review-section="true"]');
+        assert(Boolean(reviewSec), "Review section should be visible for overdue sunrise");
+        assert(Boolean(reviewSec.querySelector('[data-review-concept-id="sunrise"]')), "sunrise should be in review section");
+
+        const sunsetCard = doc.querySelector('#modeHost .cp-card[data-concept-id="sunset"]');
+        const sunriseCard = doc.querySelector('#modeHost .cp-card[data-concept-id="sunrise"]');
+        assert(sunsetCard && sunsetCard.dataset.conceptState === "unseen", "sunset should be unseen");
+        assert(sunriseCard && sunriseCard.dataset.conceptState === "seen" && sunriseCard.dataset.dueReview === "true", "sunrise should be seen + dueReview");
+
+        // Category filter
+        const skyTab = doc.querySelector('#modeHost [data-category-tab="sky"]');
+        assert(Boolean(skyTab), "sky category tab missing");
+        skyTab.click();
+        assert(doc.querySelectorAll('#modeHost .cp-card').length === 2, "sky category should list 2 concepts");
+
+        const rubyInfo = checkAllUiChineseHasRuby(doc, "List view");
+        const layoutInfo = checkTabletLayout(doc, win, "List view");
+
+        // Verify toggleZhuyinBtn hides & restores <rt>
+        const firstRt = doc.querySelector("#modeHost ruby.cp-ruby rt");
+        assert(win.getComputedStyle(firstRt).display !== "none", "rt should be visible initially");
+        doc.getElementById("toggleZhuyinBtn").click();
+        assert(win.getComputedStyle(firstRt).display === "none", "rt should hide when zhuyin toggled off");
+        doc.getElementById("toggleZhuyinBtn").click();
+        assert(win.getComputedStyle(firstRt).display !== "none", "rt should restore when zhuyin toggled back on");
+
+        return { ...rubyInfo, ...layoutInfo };
+      });
+
+      await step("E2E: Step 1 (Learn) - photos switch, credit/license visible, seen persisted, broken image fallback", async () => {
+        doc.querySelector('#modeHost [data-open-concept="sunset"]').click();
+        await waitFor(
+          () => doc.querySelector('#modeHost [data-active-step="1"]'),
+          6000,
+          "Step 1 rendered"
+        );
+
+        assert(win.AudreyProgress.get("concepts.sunset.state") === "seen", "sunset should become seen on Step 1");
+        assert(Boolean(win.AudreyProgress.get("concepts.sunset.lastSeen")), "lastSeen should be recorded");
+
+        const footerText = doc.querySelector('#modeHost [data-license-footer="true"]').textContent;
+        assert(footerText.includes("Audrey繪本學堂內建範例圖"), "credit should be visible in footer");
+        assert(footerText.includes("CC0 1.0") && footerText.includes("CC BY 4.0"), "licenses should be visible in footer");
+
+        // Switch photo 1 -> photo 2
+        doc.querySelector('#modeHost [data-photo-nav="next"]').click();
+        const capPlain = doc.querySelector('#modeHost [data-photo-caption="true"] .cp-ruby-line').dataset.plainText;
+        assert(capPlain.includes("山丘"), `expected photo 2 caption, got ${capPlain}`);
+
+        // Trigger broken image fallback on current photo
+        const img = doc.querySelector("#modeHost .cp-photo-frame img");
+        assert(Boolean(img), "photo img missing");
+        img.dispatchEvent(new win.Event("error"));
+        const fallback = doc.querySelector('#modeHost [data-photo-fallback="true"]');
+        assert(Boolean(fallback), "broken image fallback card should appear");
+
+        const rubyInfo = checkAllUiChineseHasRuby(doc, "Step 1");
+        const layoutInfo = checkTabletLayout(doc, win, "Step 1");
+        return { ...rubyInfo, ...layoutInfo, fallbackVisible: true };
+      });
+
+      await step("E2E: Step 2 (Contrast) - contrast note zhuyin, wrong hint without '錯', right advances", async () => {
+        doc.querySelector('#modeHost [data-next-step="2"]').click();
+        await waitFor(() => doc.querySelector('#modeHost [data-active-step="2"]'), 4000, "Step 2 rendered");
+
+        const noteEl = doc.querySelector('#modeHost [data-contrast-note="true"]');
+        assert(Boolean(noteEl), "contrast note missing");
+        assert(noteEl.querySelectorAll("ruby").length > 5, "contrast note should render ruby");
+
+        // Wrong choice first
+        doc.querySelector('#modeHost [data-contrast-choice][data-is-correct="false"]').click();
+        const hintEl = doc.querySelector('#modeHost [data-feedback-kind="hint"]');
+        assert(Boolean(hintEl), "gentle hint should appear");
+        assert(!hintEl.textContent.includes("錯"), "hint should not contain harsh word 錯");
+
+        // Correct choice
+        doc.querySelector('#modeHost [data-contrast-choice][data-is-correct="true"]').click();
+        assert(Boolean(doc.querySelector('#modeHost [data-feedback-kind="success"]')), "success feedback expected");
+        const rubyInfo = checkAllUiChineseHasRuby(doc, "Step 2");
+        const layoutInfo = checkTabletLayout(doc, win, "Step 2");
+        return { ...rubyInfo, ...layoutInfo };
+      });
+
+      await step("E2E: Step 3 (Match & Find) - wrong hint, right upgrades state to matched", async () => {
+        doc.querySelector('#modeHost [data-next-step="3"]').click();
+        await waitFor(() => doc.querySelector('#modeHost [data-active-step="3"]'), 4000, "Step 3 rendered");
+
+        const choices = doc.querySelectorAll('#modeHost [data-match-choice]');
+        assert(choices.length >= 2, "at least 2 match photo choices expected");
+
+        doc.querySelector('#modeHost [data-match-choice][data-is-correct="false"]').click();
+        assert(Boolean(doc.querySelector('#modeHost [data-feedback-kind="hint"]')), "hint expected on distractor");
+
+        doc.querySelector('#modeHost [data-match-choice][data-is-correct="true"]').click();
+        assert(win.AudreyProgress.get("concepts.sunset.state") === "matched", "state should upgrade to matched");
+        const rubyInfo = checkAllUiChineseHasRuby(doc, "Step 3");
+        const layoutInfo = checkTabletLayout(doc, win, "Step 3");
+        return { ...rubyInfo, ...layoutInfo, state: "matched" };
+      });
+
+      await step("E2E: Step 4 (Use) - sentences zhuyin, wrong hint, right upgrades to used & visible in list", async () => {
+        doc.querySelector('#modeHost [data-next-step="4"]').click();
+        await waitFor(() => doc.querySelector('#modeHost [data-active-step="4"]'), 4000, "Step 4 rendered");
+
+        doc.querySelector('#modeHost [data-use-choice][data-is-correct="false"]').click();
+        assert(Boolean(doc.querySelector('#modeHost [data-feedback-kind="hint"]')), "sentence hint expected");
+
+        doc.querySelector('#modeHost [data-use-choice][data-is-correct="true"]').click();
+        assert(Boolean(doc.querySelector('#modeHost [data-concept-completed="true"]')), "celebration panel expected");
+        assert(win.AudreyProgress.get("concepts.sunset.state") === "used", "state should upgrade to used");
+
+        const rubyInfo = checkAllUiChineseHasRuby(doc, "Step 4");
+        const layoutInfo = checkTabletLayout(doc, win, "Step 4");
+
+        // Return to list and verify sunset now shows used
+        doc.querySelector('#modeHost [data-action="finish-to-list"]').click();
+        await waitFor(() => doc.querySelector('#modeHost [data-concepts-view="list"]'), 4000, "returned to list");
+        const sunsetCard = doc.querySelector('#modeHost .cp-card[data-concept-id="sunset"]');
+        assert(sunsetCard && sunsetCard.dataset.conceptState === "used", "sunset card in list should show used");
+
+        // Unmount back to home cleanly
+        doc.getElementById("modeBackBtn").click();
+        assert(!doc.getElementById("homeScreen").classList.contains("hidden"), "should return to homeScreen");
+        assert(doc.getElementById("modeHost").innerHTML === "", "modeHost should be emptied on unmount");
+
+        return { ...rubyInfo, ...layoutInfo, finalState: "used" };
+      });
+
+      await step("E2E: Zero uncaught JS errors", async () => {
+        assert(uncaughtErrors.length === 0, `Uncaught errors: ${uncaughtErrors.join(" | ")}`);
+        return { uncaughtErrors: 0 };
+      });
+    } catch (fatal) {
+      checks.push({ name: "Harness setup", passed: false, error: fatal && fatal.message ? fatal.message : String(fatal) });
+    }
+
+    const passed = checks.filter((c) => c.passed).length;
+    const failed = checks.length - passed;
+    document.getElementById("conceptsTestOutput").textContent = JSON.stringify(
+      { total: checks.length, passed, failed, checks },
+      null,
+      2
+    );
+  </script>
+</body>
+</html>
