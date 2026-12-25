@@ -1,0 +1,23 @@
+name: Unit Tests (Node)
+
+on:
+  pull_request:
+    branches: ["**"]
+  push:
+    branches: ["main", "feat/**"]
+
+jobs:
+  unit-tests:
+    name: Run Node Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run unit tests (node --test)
+        run: node --test "tests/*.test.mjs"
