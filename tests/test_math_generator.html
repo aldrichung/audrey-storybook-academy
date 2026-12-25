@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <title>Math Generator Verification Harness</title>
+</head>
+<body>
+  <pre id="mathTestOutput">RUNNING...</pre>
+  <script type="module">
+    import {
+      LEVELS,
+      QUESTION_TYPES,
+      ROUND_SIZE,
+      generateQuestion,
+      generateRound,
+      getLevelConfig,
+    } from "../js/math/generator.js";
+
+    const results = [];
+
+    function assert(cond, msg) {
+      if (!cond) throw new Error(msg || "Assertion failed");
+    }
+
+    function runCase(name, fn) {
+      try {
+        fn();
+        results.push({ name, passed: true });
+      } catch (err) {
+        results.push({ name, passed: false, error: err && err.message ? err.message : String(err) });
+      }
+    }
+
+    function validateQuestion(q, lvl) {
+      assert(q.level === lvl, `level mismatch: ${q.level} vs ${lvl}`);
+      assert(QUESTION_TYPES.includes(q.type), `unknown type: ${q.type}`);
+      assert(Array.isArray(q.options) && q.options.length === 3, "must have 3 options");
+      const corrects = q.options.filter((o) => o.correct === true);
+      assert(corrects.length === 1, `expected 1 correct option, got ${corrects.length}`);
+      const labels = new Set(q.options.map((o) => o.label));
+      assert(labels.size === 3, "option labels must be unique");
+      const vals = new Set(q.options.map((o) => o.value));
+      assert(vals.size === 3, "option values must be unique");
+      for (const o of q.options) {
+        if (typeof o.value === "number") {
+          assert(o.value >= 0, `negative option: ${o.value}`);
+          if (lvl >= 2 && lvl <= 4) assert(o.value <= 20, `L2~L4 option > 20: ${o.value}`);
+          if (lvl === 1) assert(o.value <= 10, `L1 option > 10: ${o.value}`);
+        }
+      }
+      if (typeof q.answer === "number") {
+        assert(q.answer >= 0, `negative answer: ${q.answer}`);
+        if (lvl >= 2 && lvl <= 4) assert(q.answer <= 20, `L2~L4 answer > 20: ${q.answer}`);
+      }
+    }
+
+    runCase("L1~L5 each round has 5 valid questions & L2+ >= 2 types", () => {
+      for (let lvl = 1; lvl <= 5; lvl++) {
+        for (let r = 0; r < 50; r++) {
+          const round = generateRound(lvl);
+          assert(round.total === ROUND_SIZE && round.questions.length === 5, "round size must be 5");
+          const types = new Set();
+          for (const q of round.questions) {
+            validateQuestion(q, lvl);
+            types.add(q.type);
+          }
+          if (lvl >= 2) assert(types.size >= 2, `L${lvl} needs >= 2 distinct types`);
+        }
+      }
+    });
+
+    runCase("L3 non-carry addition 1000x zero violations", () => {
+      for (let i = 0; i < 1000; i++) {
+        const round = generateRound(3);
+        const types = new Set();
+        for (const q of round.questions) {
+          validateQuestion(q, 3);
+          types.add(q.type);
+          const { augend, addend, sum } = q.meta;
+          assert(augend >= 11 && augend <= 19, `L3 augend ${augend}`);
+          assert(addend >= 1, `L3 addend ${addend}`);
+          assert((augend % 10) + addend <= 9, `L3 carry violation: ${augend} + ${addend}`);
+          assert(augend + addend === sum && sum <= 20, `L3 sum violation: ${sum}`);
+        }
+        assert(types.size >= 2, "L3 needs >= 2 types");
+      }
+    });
+
+    runCase("L4 non-borrow subtraction 1000x zero violations", () => {
+      for (let i = 0; i < 1000; i++) {
+        const round = generateRound(4);
+        const types = new Set();
+        for (const q of round.questions) {
+          validateQuestion(q, 4);
+          types.add(q.type);
+          const { minuend, subtrahend, difference } = q.meta;
+          assert(minuend >= 11 && minuend <= 19, `L4 minuend ${minuend}`);
+          assert(subtrahend >= 1 && subtrahend <= (minuend % 10), `L4 borrow violation: ${minuend} - ${subtrahend}`);
+          assert(minuend - subtrahend === difference && difference >= 10 && difference <= 20, `L4 diff violation: ${difference}`);
+        }
+        assert(types.size >= 2, "L4 needs >= 2 types");
+      }
+    });
+
+    runCase("L5 covers add/subtract/pattern(ABAB,AABB,ABC)/clock(full,half)", () => {
+      const types = new Set();
+      const patterns = new Set();
+      const mins = new Set();
+      for (let i = 0; i < 200; i++) {
+        const round = generateRound(5);
+        for (const q of round.questions) {
+          validateQuestion(q, 5);
+          types.add(q.type);
+          if (q.type === "pattern") patterns.add(q.patternRule);
+          if (q.type === "choice") mins.add(q.clock.minute);
+        }
+      }
+      assert(types.size === 4, `expected 4 types in L5, got ${types.size}`);
+      assert(patterns.has("ABAB") && patterns.has("AABB") && patterns.has("ABC"), "missing pattern rule");
+      assert(mins.has(0) && mins.has(30), "missing full or half hour clock");
+    });
+
+    runCase("weakTypes boosts target type by >= +1 while preserving 5 questions & >= 2 types", () => {
+      const sample = 150;
+      const cases = [
+        [2, "missing"],
+        [2, "number-order"],
+        [3, "missing"],
+        [4, "choice"],
+        [5, "pattern"],
+      ];
+      for (const [lvl, target] of cases) {
+        let base = 0;
+        let boosted = 0;
+        for (let i = 0; i < sample; i++) {
+          base += generateRound(lvl).questions.filter((q) => q.type === target).length;
+          const wr = generateRound(lvl, { weakTypes: { [target]: 3 } });
+          assert(wr.questions.length === 5, "round size must stay 5");
+          assert(new Set(wr.questions.map((q) => q.type)).size >= 2, "must keep >= 2 types");
+          boosted += wr.questions.filter((q) => q.type === target).length;
+        }
+        assert(boosted / sample >= base / sample + 1.0, `L${lvl} ${target} boost insufficient: ${(boosted/sample).toFixed(2)} vs ${(base/sample).toFixed(2)}`);
+      }
+    });
+
+    runCase("Invalid level/type throws RangeError", () => {
+      let threw = 0;
+      try { getLevelConfig(0); } catch (e) { if (e instanceof RangeError) threw++; }
+      try { generateRound(6); } catch (e) { if (e instanceof RangeError) threw++; }
+      try { generateQuestion(1, "pattern"); } catch (e) { if (e instanceof RangeError) threw++; }
+      assert(threw === 3 && Object.keys(LEVELS).length === 5, "expected RangeError for invalid inputs");
+    });
+
+    const passed = results.filter((r) => r.passed).length;
+    const failed = results.length - passed;
+    document.getElementById("mathTestOutput").textContent = JSON.stringify({
+      total: results.length,
+      passed,
+      failed,
+      results,
+    }, null, 2);
+  </script>
+</body>
+</html>
