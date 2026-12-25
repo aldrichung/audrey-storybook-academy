@@ -117,6 +117,7 @@ const els = {
   coverScreen: document.getElementById("coverScreen"),
   storyScreen: document.getElementById("storyScreen"),
   finaleScreen: document.getElementById("finaleScreen"),
+  modeScreen: document.getElementById("modeScreen"),
 
   homeBtn: document.getElementById("homeBtn"),
   backToShelfBtn: document.getElementById("backToShelfBtn"),
@@ -199,6 +200,10 @@ const els = {
    ======================== */
 function loadSavedProgress() {
   try {
+    if (window.AudreyProgress && typeof window.AudreyProgress.get === "function") {
+      const lessons = window.AudreyProgress.get("lessons");
+      if (lessons && typeof lessons === "object") return lessons;
+    }
     const raw = localStorage.getItem(STORAGE_KEY);
     return raw ? JSON.parse(raw) : {};
   } catch (_) {
@@ -212,14 +217,19 @@ function persistCurrentLessonProgress(markCompleted = false) {
   const total = getLessonTotalStars(state.currentLesson);
   const earned = getLessonEarnedStars();
   const prev = state.savedProgress[lessonId] || { stars: 0, totalStars: total, completed: false };
-  state.savedProgress[lessonId] = {
+  const record = {
     stars: Math.max(prev.stars || 0, earned),
     totalStars: total,
     completed: prev.completed || markCompleted || earned >= total,
     lastPlayed: new Date().toISOString(),
   };
+  state.savedProgress[lessonId] = record;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.savedProgress));
+    if (window.AudreyProgress && typeof window.AudreyProgress.set === "function") {
+      window.AudreyProgress.set(["lessons", lessonId], record);
+    } else {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.savedProgress));
+    }
   } catch (_) {}
 }
 
@@ -2403,12 +2413,18 @@ function playRecordedVoice(sentenceId) {
 function showScreen(name) {
   stopSpeaking();
   stopRecording(false);
+  if (name !== "mode" && window.AudreyHome && typeof window.AudreyHome.ensureUnmounted === "function") {
+    window.AudreyHome.ensureUnmounted();
+  }
   state.currentScreen = name;
   els.loadingScreen.classList.toggle("hidden", name !== "loading");
   els.homeScreen.classList.toggle("hidden", name !== "home");
   els.coverScreen.classList.toggle("hidden", name !== "cover");
   els.storyScreen.classList.toggle("hidden", name !== "story");
   els.finaleScreen.classList.toggle("hidden", name !== "finale");
+  if (els.modeScreen) {
+    els.modeScreen.classList.toggle("hidden", name !== "mode");
+  }
   els.backToShelfBtn.classList.toggle("hidden", name === "home" || name === "loading");
   updateHeaderStars(false);
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -3287,6 +3303,26 @@ els.restartBtn.addEventListener("click", () => {
    Bootstrap
    ======================== */
 async function init() {
+  if (window.AudreyHome && typeof window.AudreyHome.init === "function") {
+    window.AudreyHome.init({
+      onEnterModeScreen: () => {
+        state.currentLesson = null;
+        showScreen("mode");
+      },
+      onExitModeScreen: () => {
+        goHome();
+      },
+      onSelectStorybook: () => {
+        if (state.currentScreen !== "home") {
+          goHome();
+        }
+        const shelf = document.getElementById("shelfSection");
+        if (shelf && typeof shelf.scrollIntoView === "function") {
+          shelf.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      },
+    });
+  }
   try {
     const res = await fetch(`lessons/manifest.json?v=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);

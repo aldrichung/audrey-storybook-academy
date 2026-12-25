@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <title>M0 模組自動化測試 — AudreyProgress &amp; AudreyHome</title>
+</head>
+<body>
+  <h1>M0 Automated Tests</h1>
+  <div id="modeMenuGrid"></div>
+  <section id="modeScreen" class="hidden">
+    <button id="modeBackBtn" type="button">返回</button>
+    <div id="modeActiveTitle"></div>
+    <div id="modeHost"></div>
+  </section>
+  <pre id="testOutput">Running...</pre>
+
+  <script src="../js/progress.js"></script>
+  <script src="../js/home.js"></script>
+  <script src="../js/stub-mode.js"></script>
+  <script>
+    (function () {
+      const results = [];
+
+      function assert(condition, message) {
+        if (!condition) {
+          throw new Error(message || "Assertion failed");
+        }
+      }
+
+      function assertEqual(actual, expected, message) {
+        const a = JSON.stringify(actual);
+        const b = JSON.stringify(expected);
+        if (a !== b) {
+          throw new Error(`${message || "assertEqual failed"}: expected ${b}, got ${a}`);
+        }
+      }
+
+      function assertThrows(fn, message) {
+        let threw = false;
+        try {
+          fn();
+        } catch (_) {
+          threw = true;
+        }
+        if (!threw) {
+          throw new Error(message || "Expected function to throw");
+        }
+      }
+
+      function createMockStorage(initialMap) {
+        const data = Object.assign({}, initialMap || {});
+        return {
+          _data: data,
+          getItem(k) {
+            return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null;
+          },
+          setItem(k, v) {
+            data[k] = String(v);
+          },
+          removeItem(k) {
+            delete data[k];
+          },
+          clear() {
+            Object.keys(data).forEach((k) => delete data[k]);
+          },
+        };
+      }
+
+      function test(name, fn) {
+        try {
+          fn();
+          results.push({ name, passed: true });
+        } catch (err) {
+          results.push({ name, passed: false, error: err && err.message ? err.message : String(err) });
+        }
+      }
+
+      // ===== Suite 1: AudreyProgress core API =====
+      test("AudreyProgress exposes v2 storage key and default schema", () => {
+        const storage = createMockStorage();
+        const store = window.AudreyProgress.createStore(storage);
+        assertEqual(store.STORAGE_KEY, "audrey.progress.v2");
+        assertEqual(store.get("version"), 2);
+        assertEqual(store.get("math.level"), 1);
+        assertEqual(store.get("math.history"), []);
+        assertEqual(store.get("settings.autoLevelUp"), true);
+        assert(storage.getItem("audrey.progress.v2") !== null, "v2 key should be persisted");
+      });
+
+      test("AudreyProgress get/set supports dot notation, array path, and deep clone isolation", () => {
+        const storage = createMockStorage();
+        const store = window.AudreyProgress.createStore(storage);
+
+        store.set("math.level", 3);
+        store.set("concepts.sunset", { state: "matched", lastSeen: "2026-12-25" });
+        store.set(["lessons", "2026.12.25-math-special"], { stars: 9, totalStars: 12, completed: false });
+
+        assertEqual(store.get("math.level"), 3);
+        assertEqual(store.get("concepts.sunset.state"), "matched");
+        assertEqual(store.get(["lessons", "2026.12.25-math-special", "stars"]), 9);
+        assertEqual(store.get("non.existent.path", "fallback"), "fallback");
+
+        // Deep clone protection
+        const snap = store.get("concepts.sunset");
+        snap.state = "tampered";
+        assertEqual(store.get("concepts.sunset.state"), "matched", "mutating returned object must not mutate store");
+
+        // Verify persistence
+        const persisted = JSON.parse(storage.getItem("audrey.progress.v2"));
+        assertEqual(persisted.math.level, 3);
+        assertEqual(persisted.lessons["2026.12.25-math-special"].stars, 9);
+      });
+
+      test("AudreyProgress update() atomically transforms values and validates updater", () => {
+        const storage = createMockStorage();
+        const store = window.AudreyProgress.createStore(storage);
+
+        const next = store.update("math.weakTypes.add", (n) => (n || 0) + 1);
+        assertEqual(next, 1);
+        const next2 = store.update("math.weakTypes.add", (n) => (n || 0) + 2);
+        assertEqual(next2, 3);
+        assertEqual(store.get("math.weakTypes.add"), 3);
+
+        assertThrows(() => store.update("math.level", 5), "update with non-function must throw");
+      });
+
+      test("AudreyProgress blocks empty paths and prototype pollution", () => {
+        const storage = createMockStorage();
+        const store = window.AudreyProgress.createStore(storage);
+
+        assertThrows(() => store.set("", 1), "empty path must throw");
+        assertThrows(() => store.set("__proto__.polluted", true), "__proto__ must be blocked");
+        assertThrows(() => store.set("constructor.prototype.polluted", true), "constructor must be blocked");
+        assertThrows(() => store.get("__proto__.toString"), "get __proto__ must be blocked");
+        assertEqual(({}).polluted, undefined, "Object.prototype must remain clean");
+      });
+
+      test("AudreyProgress export() redacts secrets by default and supports JSON string output", () => {
+        const storage = createMockStorage();
+        const store = window.AudreyProgress.createStore(storage);
+        store.set("settings.geminiKey", "AIzaFakeSecretKey123456");
+        store.set("narrative.lake-picnic", { step: 4, passes: 1 });
+
+        const safeExport = store.export();
+        assertEqual(safeExport.settings.geminiKey, undefined, "geminiKey must be stripped by default");
+        assertEqual(safeExport.narrative["lake-picnic"].step, 4);
+
+        const fullExport = store.export({ includeSecrets: true });
+        assertEqual(fullExport.settings.geminiKey, "AIzaFakeSecretKey123456");
+
+        const jsonText = store.export({ asJson: true });
+        assert(typeof jsonText === "string" && jsonText.includes("lake-picnic"), "asJson should return formatted JSON");
+        assert(!jsonText.includes("AIzaFakeSecretKey123456"), "JSON export must not leak secret by default");
+      });
+
+      test("AudreyProgress recovers gracefully from corrupted JSON in localStorage", () => {
+        const storage = createMockStorage({
+          "audrey.progress.v2": "{not-valid-json",
+        });
+        const store = window.AudreyProgress.createStore(storage);
+        assertEqual(store.get("version"), 2);
+        assertEqual(store.get("math.level"), 1);
+      });
+
+      test("AudreyProgress subscribe() notifies listeners and supports unsubscribe", () => {
+        const storage = createMockStorage();
+        const store = window.AudreyProgress.createStore(storage);
+        const events = [];
+        const unsub = store.subscribe((evt) => events.push(evt));
+        store.set("math.level", 2);
+        unsub();
+        store.set("math.level", 4);
+        assertEqual(events.length, 1);
+        assertEqual(events[0].path, "math.level");
+        assertEqual(events[0].value, 2);
+      });
+
+      // ===== Suite 2: Legacy v1 -> v2 Migration =====
+      test("Migrates legacy v1 stars, completion status, and badges without deleting v1 key", () => {
+        const legacyData = {
+          "2026-12-18-zhuyin-a": {
+            stars: 10,
+            totalStars: 12,
+            completed: true,
+            lastPlayed: "2026-12-18T10:00:00.000Z",
+          },
+          "2026-12-18-math-b": {
+            stars: 7,
+            totalStars: 12,
+            completed: false,
+            lastPlayed: "2026-12-18T11:00:00.000Z",
+          },
+          badges: {
+            firstStory: { earnedAt: "2026-12-18" },
+          },
+        };
+        const storage = createMockStorage({
+          audrey_storybook_academy_progress_v1: JSON.stringify(legacyData),
+        });
+
+        const store = window.AudreyProgress.createStore(storage);
+        assertEqual(store.get("migratedFromV1"), true);
+        assertEqual(store.get(["lessons", "2026-12-18-zhuyin-a", "stars"]), 10);
+        assertEqual(store.get(["lessons", "2026-12-18-zhuyin-a", "completed"]), true);
+        assertEqual(store.get(["lessons", "2026-12-18-math-b", "stars"]), 7);
+        assertEqual(store.get("badges.firstStory.earnedAt"), "2026-12-18");
+        assert(storage.getItem("audrey_storybook_academy_progress_v1") !== null, "legacy key must be kept for safe rollback");
+      });
+
+      test("Merges legacy v1 with existing unmigrated v2 keeping higher stars and OR completed", () => {
+        const storage = createMockStorage({
+          audrey_storybook_academy_progress_v1: JSON.stringify({
+            "lesson-1": { stars: 11, totalStars: 12, completed: true, lastPlayed: "2026-12-18T09:00:00.000Z" },
+            "lesson-2": { stars: 5, totalStars: 12, completed: false, lastPlayed: "2026-12-19T09:00:00.000Z" },
+          }),
+          "audrey.progress.v2": JSON.stringify({
+            version: 2,
+            migratedFromV1: false,
+            lessons: {
+              "lesson-1": { stars: 4, totalStars: 12, completed: false, lastPlayed: "2026-12-20T09:00:00.000Z" },
+            },
+            math: { level: 3, history: [], weakTypes: {} },
+          }),
+        });
+
+        const store = window.AudreyProgress.createStore(storage);
+        assertEqual(store.get(["lessons", "lesson-1", "stars"]), 11, "higher stars from v1 must be preserved");
+        assertEqual(store.get(["lessons", "lesson-1", "completed"]), true, "completed should be ORed");
+        assertEqual(store.get(["lessons", "lesson-1", "lastPlayed"]), "2026-12-20T09:00:00.000Z", "newer timestamp kept");
+        assertEqual(store.get(["lessons", "lesson-2", "stars"]), 5, "missing lesson from v1 must be copied");
+        assertEqual(store.get("math.level"), 3, "existing v2 math progress must be kept");
+      });
+
+      // ===== Suite 3: registerMode & AudreyHome & Stub Mode =====
+      test("AudreyHome seeds 4 built-in modes in expected order", () => {
+        const home = window.AudreyHome.createManager();
+        const ids = home.getModes().map((m) => m.id);
+        assertEqual(ids, ["storybook", "math", "concepts", "narrative"]);
+      });
+
+      test("registerMode validates required contract fields", () => {
+        const home = window.AudreyHome.createManager();
+        assertThrows(() => home.registerMode(null));
+        assertThrows(() => home.registerMode({ id: "", title: "X", mount() {}, unmount() {} }));
+        assertThrows(() => home.registerMode({ id: "x", title: "", mount() {}, unmount() {} }));
+        assertThrows(() => home.registerMode({ id: "x", title: "X", unmount() {} }));
+        assertThrows(() => home.registerMode({ id: "x", title: "X", mount() {} }));
+      });
+
+      test("Registering stub mode renders button and invokes mount/unmount on enter/exit", () => {
+        const menuGrid = document.getElementById("modeMenuGrid");
+        const modeScreen = document.getElementById("modeScreen");
+        const modeHost = document.getElementById("modeHost");
+        const modeActiveTitle = document.getElementById("modeActiveTitle");
+        const modeBackBtn = document.getElementById("modeBackBtn");
+
+        let screenState = "home";
+        const home = window.AudreyHome.createManager();
+        home.init({
+          menuGrid,
+          modeScreen,
+          modeHost,
+          modeActiveTitle,
+          modeBackBtn,
+          onEnterModeScreen: () => {
+            screenState = "mode";
+            modeScreen.classList.remove("hidden");
+          },
+          onExitModeScreen: () => {
+            screenState = "home";
+            modeScreen.classList.add("hidden");
+          },
+        });
+
+        const stub = window.AudreyStubMode.createStubMode({
+          id: "stub-unit",
+          title: "單元測試 Stub",
+          icon: "🧪",
+        });
+        home.registerMode(stub);
+
+        const stubBtn = menuGrid.querySelector('[data-mode-id="stub-unit"]');
+        assert(stubBtn !== null, "Stub button must appear in home mode menu");
+
+        // Enter stub mode via button click
+        stubBtn.click();
+        assertEqual(screenState, "mode");
+        assertEqual(home.getActiveModeId(), "stub-unit");
+        assertEqual(stub.stats.mountCount, 1);
+        assertEqual(stub.stats.unmountCount, 0);
+        assertEqual(stub.stats.lastContainer, modeHost);
+        assert(stub.stats.lastContext && stub.stats.lastContext.progress === window.AudreyProgress, "ctx.progress provided");
+        assert(modeHost.querySelector('[data-stub-id="stub-unit"]') !== null, "stub UI mounted in host");
+
+        // Exit stub mode via back button
+        modeBackBtn.click();
+        assertEqual(screenState, "home");
+        assertEqual(home.getActiveModeId(), "storybook");
+        assertEqual(stub.stats.unmountCount, 1);
+        assertEqual(modeHost.innerHTML, "", "modeHost must be cleared on unmount");
+      });
+
+      test("Switching between two registered modes unmounts previous before mounting next", () => {
+        const menuGrid = document.getElementById("modeMenuGrid");
+        const modeScreen = document.getElementById("modeScreen");
+        const modeHost = document.getElementById("modeHost");
+        const home = window.AudreyHome.createManager();
+        home.init({ menuGrid, modeScreen, modeHost });
+
+        const trace = [];
+        home.registerMode({
+          id: "mode-a",
+          title: "模式 A",
+          icon: "🅰️",
+          mount() { trace.push("mount:a"); },
+          unmount() { trace.push("unmount:a"); },
+        });
+        home.registerMode({
+          id: "mode-b",
+          title: "模式 B",
+          icon: "🅱️",
+          mount() { trace.push("mount:b"); },
+          unmount() { trace.push("unmount:b"); },
+        });
+
+        home.openMode("mode-a");
+        home.openMode("mode-b");
+        home.ensureUnmounted();
+        // Calling ensureUnmounted a second time must be a no-op
+        home.ensureUnmounted();
+
+        assertEqual(trace, ["mount:a", "unmount:a", "mount:b", "unmount:b"]);
+      });
+
+      test("Registering a built-in slot id replaces placeholder and preserves slot order", () => {
+        const home = window.AudreyHome.createManager();
+        home.registerMode({
+          id: "concepts",
+          title: "認識新事物",
+          icon: "🌍",
+          mount() {},
+          unmount() {},
+        });
+        const modes = home.getModes();
+        assertEqual(modes.map((m) => m.id), ["storybook", "math", "concepts", "narrative"]);
+        const conceptsMode = modes.find((m) => m.id === "concepts");
+        assertEqual(conceptsMode.isPlaceholder, false);
+
+        // Unregistering built-in restores placeholder
+        home.unregisterMode("concepts");
+        const restored = home.getModes().find((m) => m.id === "concepts");
+        assertEqual(restored.isPlaceholder, true);
+      });
+
+      const passed = results.filter((r) => r.passed).length;
+      const failed = results.length - passed;
+      const summary = { total: results.length, passed, failed, results };
+      window.__M0_TEST_RESULTS__ = summary;
+      document.getElementById("testOutput").textContent = JSON.stringify(summary, null, 2);
+    })();
+  </script>
+</body>
+</html>

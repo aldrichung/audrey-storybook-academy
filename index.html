@@ -7,7 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏰</text></svg>" />
   <link rel="dns-prefetch" href="https://generativelanguage.googleapis.com" />
   <link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin />
-  <link rel="stylesheet" href="style.css?v=20261219-9" />
+  <link rel="stylesheet" href="style.css?v=20261225-1" />
 </head>
 <body>
   <!-- Top Header Bar -->
@@ -131,6 +131,15 @@
             <div class="hero-stat-label">完成繪本 🏆</div>
           </div>
         </div>
+      </div>
+
+      <!-- Mode Menu (M0: Storybook / Math / Concepts / Narrative + Registered Modes) -->
+      <div class="section-block" id="modeMenuSection">
+        <div class="section-heading">
+          <h2>🧭 選擇學習模式</h2>
+          <span class="mode-menu-hint">點一下大卡片就能開始玩喔！</span>
+        </div>
+        <div class="mode-menu-grid" id="modeMenuGrid" role="navigation" aria-label="學習模式選單"></div>
       </div>
 
       <!-- Subject Hub -->
@@ -292,6 +301,16 @@
         </div>
       </div>
     </section>
+    <!-- Registered Mode Screen (M0 Host Container) -->
+    <section class="screen mode-screen hidden" id="modeScreen" aria-live="polite">
+      <div class="mode-topbar">
+        <button class="nav-btn prev-btn mode-back-btn" id="modeBackBtn" type="button">
+          ⬅️ 回首頁
+        </button>
+        <div class="mode-active-title" id="modeActiveTitle"></div>
+      </div>
+      <div class="mode-host" id="modeHost"></div>
+    </section>
   </main>
 
   <!-- Confetti / Star Celebration Layer -->
@@ -300,6 +319,9 @@
   <!-- Toast Banner -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="app.js?v=20261221-2"></script>
+  <script src="js/progress.js?v=20261225-1"></script>
+  <script src="js/home.js?v=20261225-1"></script>
+  <script src="js/stub-mode.js?v=20261225-1"></script>
+  <script src="app.js?v=20261225-1"></script>
 </body>
 </html>
