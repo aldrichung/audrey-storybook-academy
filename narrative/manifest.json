@@ -1,13 +1,110 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T12:00:00+08:00",
+  "updatedAt": "2026-12-25T16:00:00+08:00",
   "scenes": [
     {
       "id": "sunset-beach-walk",
       "title": "海邊看夕陽",
       "image": "narrative/sunset-beach-walk/assets/scene.png",
       "dataFile": "narrative/sunset-beach-walk/scene.json",
-      "concepts": ["sunset"],
+      "concepts": [
+        "sunset"
+      ],
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "lake-family-picnic",
+      "title": "湖邊快樂野餐",
+      "image": "narrative/lake-family-picnic/assets/scene.jpg",
+      "dataFile": "narrative/lake-family-picnic/scene.json",
+      "concepts": [
+        "lake"
+      ],
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "beach-sandcastle",
+      "title": "沙灘堆沙堡",
+      "image": "narrative/beach-sandcastle/assets/scene.jpg",
+      "dataFile": "narrative/beach-sandcastle/scene.json",
+      "concepts": [
+        "beach",
+        "ocean"
+      ],
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "library-reading",
+      "title": "圖書館看繪本",
+      "image": "narrative/library-reading/assets/scene.jpg",
+      "dataFile": "narrative/library-reading/scene.json",
+      "concepts": [
+        "library"
+      ],
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "traditional-market-shopping",
+      "title": "傳統市場買菜",
+      "image": "narrative/traditional-market-shopping/assets/scene.jpg",
+      "dataFile": "narrative/traditional-market-shopping/scene.json",
+      "concepts": [
+        "traditional-market"
+      ],
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "night-market-snacks",
+      "title": "夜市逛街吃點心",
+      "image": "narrative/night-market-snacks/assets/scene.jpg",
+      "dataFile": "narrative/night-market-snacks/scene.json",
+      "concepts": [
+        "night-market"
+      ],
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "ferry-harbor-ride",
+      "title": "搭渡輪看海景",
+      "image": "narrative/ferry-harbor-ride/assets/scene.jpg",
+      "dataFile": "narrative/ferry-harbor-ride/scene.json",
+      "concepts": [
+        "ferry",
+        "ocean"
+      ],
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "farmer-rice-harvest",
+      "title": "農夫在稻田工作",
+      "image": "narrative/farmer-rice-harvest/assets/scene.jpg",
+      "dataFile": "narrative/farmer-rice-harvest/scene.json",
+      "concepts": [
+        "farmer",
+        "rice-field"
+      ],
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "firefighter-rescue-drill",
+      "title": "消防員練習灑水",
+      "image": "narrative/firefighter-rescue-drill/assets/scene.jpg",
+      "dataFile": "narrative/firefighter-rescue-drill/scene.json",
+      "concepts": [
+        "firefighter",
+        "fire-truck"
+      ],
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "cable-car-mountain",
+      "title": "搭纜車看高山",
+      "image": "narrative/cable-car-mountain/assets/scene.jpg",
+      "dataFile": "narrative/cable-car-mountain/scene.json",
+      "concepts": [
+        "cable-car",
+        "mountain"
+      ],
       "addedAt": "2026-12-25"
     }
   ]

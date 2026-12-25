@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T12:00:00+08:00",
+  "updatedAt": "2026-12-25T16:00:00+08:00",
   "concepts": [
     {
       "id": "sunset",
@@ -16,6 +16,358 @@
       "category": "sky",
       "coverImage": "concepts/sunrise/assets/1.png",
       "dataFile": "concepts/sunrise/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "rainbow",
+      "word": "彩虹",
+      "category": "sky",
+      "coverImage": "concepts/rainbow/assets/1.jpg",
+      "dataFile": "concepts/rainbow/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "lightning",
+      "word": "閃電",
+      "category": "sky",
+      "coverImage": "concepts/lightning/assets/1.jpg",
+      "dataFile": "concepts/lightning/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "thunder",
+      "word": "打雷",
+      "category": "sky",
+      "coverImage": "concepts/thunder/assets/1.jpg",
+      "dataFile": "concepts/thunder/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "moon",
+      "word": "月亮",
+      "category": "sky",
+      "coverImage": "concepts/moon/assets/1.jpg",
+      "dataFile": "concepts/moon/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "sun",
+      "word": "太陽",
+      "category": "sky",
+      "coverImage": "concepts/sun/assets/1.jpg",
+      "dataFile": "concepts/sun/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "star",
+      "word": "星星",
+      "category": "sky",
+      "coverImage": "concepts/star/assets/1.jpg",
+      "dataFile": "concepts/star/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "meteor",
+      "word": "流星",
+      "category": "sky",
+      "coverImage": "concepts/meteor/assets/1.jpg",
+      "dataFile": "concepts/meteor/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "lake",
+      "word": "湖泊",
+      "category": "nature",
+      "coverImage": "concepts/lake/assets/1.jpg",
+      "dataFile": "concepts/lake/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "ocean",
+      "word": "海洋",
+      "category": "nature",
+      "coverImage": "concepts/ocean/assets/1.jpg",
+      "dataFile": "concepts/ocean/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "pond",
+      "word": "池塘",
+      "category": "nature",
+      "coverImage": "concepts/pond/assets/1.jpg",
+      "dataFile": "concepts/pond/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "river",
+      "word": "河流",
+      "category": "nature",
+      "coverImage": "concepts/river/assets/1.jpg",
+      "dataFile": "concepts/river/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "waterfall",
+      "word": "瀑布",
+      "category": "nature",
+      "coverImage": "concepts/waterfall/assets/1.jpg",
+      "dataFile": "concepts/waterfall/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "valley",
+      "word": "山谷",
+      "category": "nature",
+      "coverImage": "concepts/valley/assets/1.jpg",
+      "dataFile": "concepts/valley/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "mountain",
+      "word": "高山",
+      "category": "nature",
+      "coverImage": "concepts/mountain/assets/1.jpg",
+      "dataFile": "concepts/mountain/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "beach",
+      "word": "沙灘",
+      "category": "nature",
+      "coverImage": "concepts/beach/assets/1.jpg",
+      "dataFile": "concepts/beach/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "desert",
+      "word": "沙漠",
+      "category": "nature",
+      "coverImage": "concepts/desert/assets/1.jpg",
+      "dataFile": "concepts/desert/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "farmhouse",
+      "word": "農舍",
+      "category": "place",
+      "coverImage": "concepts/farmhouse/assets/1.jpg",
+      "dataFile": "concepts/farmhouse/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "city-building",
+      "word": "城市大樓",
+      "category": "place",
+      "coverImage": "concepts/city-building/assets/1.jpg",
+      "dataFile": "concepts/city-building/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "lighthouse",
+      "word": "燈塔",
+      "category": "place",
+      "coverImage": "concepts/lighthouse/assets/1.jpg",
+      "dataFile": "concepts/lighthouse/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "post-office",
+      "word": "郵局",
+      "category": "place",
+      "coverImage": "concepts/post-office/assets/1.jpg",
+      "dataFile": "concepts/post-office/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "hospital",
+      "word": "醫院",
+      "category": "place",
+      "coverImage": "concepts/hospital/assets/1.jpg",
+      "dataFile": "concepts/hospital/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "fire-station",
+      "word": "消防局",
+      "category": "place",
+      "coverImage": "concepts/fire-station/assets/1.jpg",
+      "dataFile": "concepts/fire-station/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "library",
+      "word": "圖書館",
+      "category": "place",
+      "coverImage": "concepts/library/assets/1.jpg",
+      "dataFile": "concepts/library/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "supermarket",
+      "word": "超級市場",
+      "category": "place",
+      "coverImage": "concepts/supermarket/assets/1.jpg",
+      "dataFile": "concepts/supermarket/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "traditional-market",
+      "word": "傳統市場",
+      "category": "place",
+      "coverImage": "concepts/traditional-market/assets/1.jpg",
+      "dataFile": "concepts/traditional-market/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "night-market",
+      "word": "夜市",
+      "category": "place",
+      "coverImage": "concepts/night-market/assets/1.jpg",
+      "dataFile": "concepts/night-market/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "temple-plaza",
+      "word": "廟口",
+      "category": "place",
+      "coverImage": "concepts/temple-plaza/assets/1.jpg",
+      "dataFile": "concepts/temple-plaza/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "ferry",
+      "word": "渡輪",
+      "category": "transport",
+      "coverImage": "concepts/ferry/assets/1.jpg",
+      "dataFile": "concepts/ferry/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "sailboat",
+      "word": "帆船",
+      "category": "transport",
+      "coverImage": "concepts/sailboat/assets/1.jpg",
+      "dataFile": "concepts/sailboat/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "ambulance",
+      "word": "救護車",
+      "category": "transport",
+      "coverImage": "concepts/ambulance/assets/1.jpg",
+      "dataFile": "concepts/ambulance/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "fire-truck",
+      "word": "消防車",
+      "category": "transport",
+      "coverImage": "concepts/fire-truck/assets/1.jpg",
+      "dataFile": "concepts/fire-truck/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "cable-car",
+      "word": "纜車",
+      "category": "transport",
+      "coverImage": "concepts/cable-car/assets/1.jpg",
+      "dataFile": "concepts/cable-car/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "mrt",
+      "word": "捷運",
+      "category": "transport",
+      "coverImage": "concepts/mrt/assets/1.jpg",
+      "dataFile": "concepts/mrt/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "firefighter",
+      "word": "消防員",
+      "category": "occupation",
+      "coverImage": "concepts/firefighter/assets/1.jpg",
+      "dataFile": "concepts/firefighter/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "postal-worker",
+      "word": "郵差",
+      "category": "occupation",
+      "coverImage": "concepts/postal-worker/assets/1.jpg",
+      "dataFile": "concepts/postal-worker/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "farmer",
+      "word": "農夫",
+      "category": "occupation",
+      "coverImage": "concepts/farmer/assets/1.jpg",
+      "dataFile": "concepts/farmer/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "doctor",
+      "word": "醫生",
+      "category": "occupation",
+      "coverImage": "concepts/doctor/assets/1.jpg",
+      "dataFile": "concepts/doctor/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "nurse",
+      "word": "護士",
+      "category": "occupation",
+      "coverImage": "concepts/nurse/assets/1.jpg",
+      "dataFile": "concepts/nurse/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "rice-field",
+      "word": "稻田",
+      "category": "nature",
+      "coverImage": "concepts/rice-field/assets/1.jpg",
+      "dataFile": "concepts/rice-field/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "wheat-field",
+      "word": "麥田",
+      "category": "nature",
+      "coverImage": "concepts/wheat-field/assets/1.jpg",
+      "dataFile": "concepts/wheat-field/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "bird-nest",
+      "word": "鳥巢",
+      "category": "nature",
+      "coverImage": "concepts/bird-nest/assets/1.jpg",
+      "dataFile": "concepts/bird-nest/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "greenhouse",
+      "word": "溫室",
+      "category": "place",
+      "coverImage": "concepts/greenhouse/assets/1.jpg",
+      "dataFile": "concepts/greenhouse/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "surprised",
+      "word": "驚訝",
+      "category": "emotion",
+      "coverImage": "concepts/surprised/assets/1.jpg",
+      "dataFile": "concepts/surprised/concept.json",
+      "addedAt": "2026-12-25"
+    },
+    {
+      "id": "shy",
+      "word": "害羞",
+      "category": "emotion",
+      "coverImage": "concepts/shy/assets/1.jpg",
+      "dataFile": "concepts/shy/concept.json",
       "addedAt": "2026-12-25"
     }
   ]

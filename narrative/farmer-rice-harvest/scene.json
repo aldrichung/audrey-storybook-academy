@@ -1,0 +1,140 @@
+{
+  "id": "farmer-rice-harvest",
+  "title": "農夫在稻田工作",
+  "titleChars": [
+    {
+      "c": "農",
+      "z": "ㄋㄨㄥˊ"
+    },
+    {
+      "c": "夫",
+      "z": "ㄈㄨ"
+    },
+    {
+      "c": "在",
+      "z": "ㄗㄞˋ"
+    },
+    {
+      "c": "稻",
+      "z": "ㄉㄠˋ"
+    },
+    {
+      "c": "田",
+      "z": "ㄊㄧㄢˊ"
+    },
+    {
+      "c": "工",
+      "z": "ㄍㄨㄥ"
+    },
+    {
+      "c": "作",
+      "z": "ㄗㄨㄛˋ"
+    }
+  ],
+  "image": "assets/scene.jpg",
+  "imageCredit": "Basile Morin (Wikimedia Commons)",
+  "imageLicense": "CC BY-SA 4.0",
+  "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Man_harvesting_rice_in_Don_Det,_Laos.jpg",
+  "concepts": [
+    "farmer",
+    "rice-field"
+  ],
+  "q1": [
+    {
+      "prompt": "圖中辛苦工作的是哪一種職業？",
+      "options": [
+        {
+          "t": "農夫",
+          "correct": true
+        },
+        {
+          "t": "郵差",
+          "correct": false
+        },
+        {
+          "t": "護士",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "prompt": "農夫正在哪裡照顧作物？",
+      "options": [
+        {
+          "t": "在稻田裡",
+          "correct": true
+        },
+        {
+          "t": "在超級市場",
+          "correct": false
+        },
+        {
+          "t": "在郵局裡面",
+          "correct": false
+        }
+      ]
+    }
+  ],
+  "sentenceChoice": [
+    {
+      "t": "農夫在稻田裡辛勤地耕種工作。",
+      "correct": true
+    },
+    {
+      "t": "消防員在月亮上面騎腳踏車。",
+      "correct": false
+    },
+    {
+      "t": "小朋友在渡輪上寄明信片。",
+      "correct": false
+    }
+  ],
+  "blocks": {
+    "who": [
+      "農夫",
+      "消防員",
+      "郵差叔叔"
+    ],
+    "where": [
+      "在稻田裡",
+      "在醫院裡",
+      "在夜市中"
+    ],
+    "what": [
+      "辛勤種稻",
+      "逛街吃小吃",
+      "開救護車"
+    ],
+    "answer": {
+      "who": "農夫",
+      "where": "在稻田裡",
+      "what": "辛勤種稻"
+    }
+  },
+  "rubric": {
+    "who": [
+      "農夫",
+      "農民",
+      "阿伯",
+      "阿姨",
+      "人們",
+      "工人"
+    ],
+    "where": [
+      "稻田",
+      "田裡",
+      "農田",
+      "水田",
+      "田地"
+    ],
+    "what": [
+      "工作",
+      "種稻",
+      "插秧",
+      "收割",
+      "耕田",
+      "照顧稻子"
+    ],
+    "sceneDescription": "寬廣的稻田裡，農夫戴著帽子彎腰辛勤工作，細心照顧綠油油的稻苗。"
+  }
+}

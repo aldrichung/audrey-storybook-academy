@@ -1,0 +1,134 @@
+{
+  "id": "library-reading",
+  "title": "圖書館看繪本",
+  "titleChars": [
+    {
+      "c": "圖",
+      "z": "ㄊㄨˊ"
+    },
+    {
+      "c": "書",
+      "z": "ㄕㄨ"
+    },
+    {
+      "c": "館",
+      "z": "ㄍㄨㄢˇ"
+    },
+    {
+      "c": "看",
+      "z": "ㄎㄢˋ"
+    },
+    {
+      "c": "繪",
+      "z": "ㄏㄨㄟˋ"
+    },
+    {
+      "c": "本",
+      "z": "ㄅㄣˇ"
+    }
+  ],
+  "image": "assets/scene.jpg",
+  "imageCredit": "Shixart1985 (Wikimedia Commons)",
+  "imageLicense": "CC BY 2.0",
+  "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Children_look_at_a_book_together_indoors_during_a_daytime_reading_activity.jpg",
+  "concepts": [
+    "library"
+  ],
+  "q1": [
+    {
+      "prompt": "小朋友現在在哪裡？",
+      "options": [
+        {
+          "t": "在圖書館",
+          "correct": true
+        },
+        {
+          "t": "在夜市",
+          "correct": false
+        },
+        {
+          "t": "在瀑布旁邊",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "prompt": "小朋友正在做什麼事情？",
+      "options": [
+        {
+          "t": "安靜看書",
+          "correct": true
+        },
+        {
+          "t": "搭渡輪",
+          "correct": false
+        },
+        {
+          "t": "噴水滅火",
+          "correct": false
+        }
+      ]
+    }
+  ],
+  "sentenceChoice": [
+    {
+      "t": "小朋友在圖書館安靜地看書。",
+      "correct": true
+    },
+    {
+      "t": "小狗在沙灘上開救護車。",
+      "correct": false
+    },
+    {
+      "t": "郵差在瀑布下煮麵條。",
+      "correct": false
+    }
+  ],
+  "blocks": {
+    "who": [
+      "小朋友",
+      "農夫伯伯",
+      "小螃蟹"
+    ],
+    "where": [
+      "在圖書館",
+      "在沙灘上",
+      "在稻田裡"
+    ],
+    "what": [
+      "安靜看書",
+      "堆沙堡",
+      "划帆船"
+    ],
+    "answer": {
+      "who": "小朋友",
+      "where": "在圖書館",
+      "what": "安靜看書"
+    }
+  },
+  "rubric": {
+    "who": [
+      "小朋友",
+      "小孩",
+      "女孩",
+      "男孩",
+      "孩子",
+      "學生"
+    ],
+    "where": [
+      "圖書館",
+      "書架旁",
+      "書店",
+      "閱覽室",
+      "室內"
+    ],
+    "what": [
+      "看書",
+      "看繪本",
+      "閱讀",
+      "翻書",
+      "讀故事"
+    ],
+    "sceneDescription": "安靜明亮的圖書館裡，小朋友坐在書架旁專心翻閱繪本故事書。"
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "id": "lake-family-picnic",
+  "title": "湖邊快樂野餐",
+  "titleChars": [
+    {
+      "c": "湖",
+      "z": "ㄏㄨˊ"
+    },
+    {
+      "c": "邊",
+      "z": "ㄅㄧㄢ"
+    },
+    {
+      "c": "快",
+      "z": "ㄎㄨㄞˋ"
+    },
+    {
+      "c": "樂",
+      "z": "ㄌㄜˋ"
+    },
+    {
+      "c": "野",
+      "z": "ㄧㄝˇ"
+    },
+    {
+      "c": "餐",
+      "z": "ㄘㄢ"
+    }
+  ],
+  "image": "assets/scene.jpg",
+  "imageCredit": "Jim.henderson (Wikimedia Commons)",
+  "imageLicense": "CC BY-SA 4.0",
+  "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Bird_Lake_Picnic_Area_2025_jeh.jpg",
+  "concepts": [
+    "lake"
+  ],
+  "q1": [
+    {
+      "prompt": "大家在什麼地方玩耍休息？",
+      "options": [
+        {
+          "t": "在湖邊草地",
+          "correct": true
+        },
+        {
+          "t": "在教室裡面",
+          "correct": false
+        },
+        {
+          "t": "在醫院病房",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "prompt": "背景可以看到大片平靜的水面，那是什麼？",
+      "options": [
+        {
+          "t": "湖泊",
+          "correct": true
+        },
+        {
+          "t": "沙漠",
+          "correct": false
+        },
+        {
+          "t": "溫室",
+          "correct": false
+        }
+      ]
+    }
+  ],
+  "sentenceChoice": [
+    {
+      "t": "家人在湖邊開心地野餐休息。",
+      "correct": true
+    },
+    {
+      "t": "消防員在廚房裡吹泡泡。",
+      "correct": false
+    },
+    {
+      "t": "小鳥在捷運站裡面買青菜。",
+      "correct": false
+    }
+  ],
+  "blocks": {
+    "who": [
+      "家人",
+      "郵差叔叔",
+      "小企鵝"
+    ],
+    "where": [
+      "在湖邊",
+      "在醫院",
+      "在沙漠"
+    ],
+    "what": [
+      "開心野餐",
+      "開消防車",
+      "寄包裹"
+    ],
+    "answer": {
+      "who": "家人",
+      "where": "在湖邊",
+      "what": "開心野餐"
+    }
+  },
+  "rubric": {
+    "who": [
+      "家人",
+      "一家人",
+      "小朋友",
+      "大人",
+      "爸爸",
+      "媽媽",
+      "人們",
+      "大家"
+    ],
+    "where": [
+      "湖邊",
+      "湖泊",
+      "湖旁",
+      "草地",
+      "公園",
+      "水邊"
+    ],
+    "what": [
+      "野餐",
+      "吃東西",
+      "休息",
+      "玩",
+      "聊天",
+      "看風景",
+      "散步"
+    ],
+    "sceneDescription": "在風光明媚的湖邊草地上，一家人聚在一起輕鬆野餐休息，欣賞平靜的湖面。"
+  }
+}

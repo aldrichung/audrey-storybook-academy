@@ -1,0 +1,141 @@
+{
+  "id": "firefighter-rescue-drill",
+  "title": "消防員練習灑水",
+  "titleChars": [
+    {
+      "c": "消",
+      "z": "ㄒㄧㄠ"
+    },
+    {
+      "c": "防",
+      "z": "ㄈㄤˊ"
+    },
+    {
+      "c": "員",
+      "z": "ㄩㄢˊ"
+    },
+    {
+      "c": "練",
+      "z": "ㄌㄧㄢˋ"
+    },
+    {
+      "c": "習",
+      "z": "ㄒㄧˊ"
+    },
+    {
+      "c": "灑",
+      "z": "ㄙㄚˇ"
+    },
+    {
+      "c": "水",
+      "z": "ㄕㄨㄟˇ"
+    }
+  ],
+  "image": "assets/scene.jpg",
+  "imageCredit": "Cpl. Reece Lodder (Wikimedia Commons)",
+  "imageLicense": "公有領域",
+  "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Spraying_Saviors,_Firefighters_train_to_preserve_lives,_property_DVIDS341236.jpg",
+  "concepts": [
+    "firefighter",
+    "fire-truck"
+  ],
+  "q1": [
+    {
+      "prompt": "穿著防護衣、戴著頭盔的是誰？",
+      "options": [
+        {
+          "t": "消防員",
+          "correct": true
+        },
+        {
+          "t": "農夫",
+          "correct": false
+        },
+        {
+          "t": "郵差",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "prompt": "消防員拿著長長的水管正在做什麼？",
+      "options": [
+        {
+          "t": "練習噴水滅火",
+          "correct": true
+        },
+        {
+          "t": "逛夜市買點心",
+          "correct": false
+        },
+        {
+          "t": "搭纜車看風景",
+          "correct": false
+        }
+      ]
+    }
+  ],
+  "sentenceChoice": [
+    {
+      "t": "消防員在訓練場練習噴水滅火。",
+      "correct": true
+    },
+    {
+      "t": "醫生在沙灘上畫彩虹。",
+      "correct": false
+    },
+    {
+      "t": "小朋友在郵局裡抓青蛙。",
+      "correct": false
+    }
+  ],
+  "blocks": {
+    "who": [
+      "消防員",
+      "小貓咪",
+      "農夫伯伯"
+    ],
+    "where": [
+      "在訓練場",
+      "在圖書館",
+      "在池塘邊"
+    ],
+    "what": [
+      "練習噴水滅火",
+      "安靜看繪本",
+      "買新鮮蔬菜"
+    ],
+    "answer": {
+      "who": "消防員",
+      "where": "在訓練場",
+      "what": "練習噴水滅火"
+    }
+  },
+  "rubric": {
+    "who": [
+      "消防員",
+      "消防隊員",
+      "打火英雄",
+      "大人",
+      "叔叔"
+    ],
+    "where": [
+      "訓練場",
+      "空地",
+      "戶外",
+      "消防局",
+      "路上",
+      "場地"
+    ],
+    "what": [
+      "噴水",
+      "灑水",
+      "滅火",
+      "練習",
+      "訓練",
+      "拿水管",
+      "救火"
+    ],
+    "sceneDescription": "戶外場地上，勇敢的消防員戴著頭盔、握緊水管，專心練習噴水滅火救援。"
+  }
+}
