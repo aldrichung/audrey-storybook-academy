@@ -1,0 +1,138 @@
+{
+  "id": "ferry-harbor-ride",
+  "title": "搭渡輪看海景",
+  "titleChars": [
+    {
+      "c": "搭",
+      "z": "ㄉㄚ"
+    },
+    {
+      "c": "渡",
+      "z": "ㄉㄨˋ"
+    },
+    {
+      "c": "輪",
+      "z": "ㄌㄨㄣˊ"
+    },
+    {
+      "c": "看",
+      "z": "ㄎㄢˋ"
+    },
+    {
+      "c": "海",
+      "z": "ㄏㄞˇ"
+    },
+    {
+      "c": "景",
+      "z": "ㄐㄧㄥˇ"
+    }
+  ],
+  "image": "assets/scene.jpg",
+  "imageCredit": "Beyond My Ken (Wikimedia Commons)",
+  "imageLicense": "CC BY-SA 4.0",
+  "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Coast_Guard_patrol_boat_passes_a_Staten_Island_Ferry_boat.jpg",
+  "concepts": [
+    "ferry",
+    "ocean"
+  ],
+  "q1": [
+    {
+      "prompt": "乘客搭的是哪一種水面交通工具？",
+      "options": [
+        {
+          "t": "渡輪",
+          "correct": true
+        },
+        {
+          "t": "救護車",
+          "correct": false
+        },
+        {
+          "t": "纜車",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "prompt": "渡輪正在哪裡航行？",
+      "options": [
+        {
+          "t": "在港口海面上",
+          "correct": true
+        },
+        {
+          "t": "在高山草地上",
+          "correct": false
+        },
+        {
+          "t": "在圖書館裡",
+          "correct": false
+        }
+      ]
+    }
+  ],
+  "sentenceChoice": [
+    {
+      "t": "乘客在海上搭渡輪欣賞風景。",
+      "correct": true
+    },
+    {
+      "t": "郵差在溫室裡堆沙堡。",
+      "correct": false
+    },
+    {
+      "t": "小貓在捷運上收割稻米。",
+      "correct": false
+    }
+  ],
+  "blocks": {
+    "who": [
+      "乘客",
+      "醫生叔叔",
+      "小兔子"
+    ],
+    "where": [
+      "在海面上",
+      "在沙漠裡",
+      "在農舍裡"
+    ],
+    "what": [
+      "搭渡輪看海景",
+      "幫病人打針",
+      "種小麥"
+    ],
+    "answer": {
+      "who": "乘客",
+      "where": "在海面上",
+      "what": "搭渡輪看海景"
+    }
+  },
+  "rubric": {
+    "who": [
+      "乘客",
+      "人們",
+      "旅客",
+      "大家",
+      "大人",
+      "小朋友",
+      "船"
+    ],
+    "where": [
+      "海上",
+      "海面",
+      "港口",
+      "碼頭",
+      "水面上",
+      "渡輪上"
+    ],
+    "what": [
+      "搭渡輪",
+      "坐船",
+      "看海景",
+      "看風景",
+      "吹海風",
+      "航行"
+    ],
+    "sceneDescription": "陽光燦爛的港口水面上，乘客搭著渡輪吹海風、欣賞開闊的海面風景。"
+  }
+}

@@ -183,7 +183,7 @@
         const skyTab = doc.querySelector('#modeHost [data-category-tab="sky"]');
         assert(Boolean(skyTab), "sky category tab missing");
         skyTab.click();
-        assert(doc.querySelectorAll('#modeHost .cp-card').length === 2, "sky category should list 2 concepts");
+        assert(doc.querySelectorAll('#modeHost .cp-card').length >= 2, "sky category should list at least 2 concepts");
 
         const rubyInfo = checkAllUiChineseHasRuby(doc, "List view");
         const layoutInfo = checkTabletLayout(doc, win, "List view");

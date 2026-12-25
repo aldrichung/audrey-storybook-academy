@@ -1,0 +1,138 @@
+{
+  "id": "traditional-market-shopping",
+  "title": "傳統市場買菜",
+  "titleChars": [
+    {
+      "c": "傳",
+      "z": "ㄔㄨㄢˊ"
+    },
+    {
+      "c": "統",
+      "z": "ㄊㄨㄥˇ"
+    },
+    {
+      "c": "市",
+      "z": "ㄕˋ"
+    },
+    {
+      "c": "場",
+      "z": "ㄔㄤˇ"
+    },
+    {
+      "c": "買",
+      "z": "ㄇㄞˇ"
+    },
+    {
+      "c": "菜",
+      "z": "ㄘㄞˋ"
+    }
+  ],
+  "image": "assets/scene.jpg",
+  "imageCredit": "Rotograph Co. (Wikimedia Commons)",
+  "imageLicense": "公有領域",
+  "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Havana_-_Fruit_stall_in_Market.jpg",
+  "concepts": [
+    "traditional-market"
+  ],
+  "q1": [
+    {
+      "prompt": "大家正在哪裡挑選新鮮蔬果？",
+      "options": [
+        {
+          "t": "在傳統市場",
+          "correct": true
+        },
+        {
+          "t": "在燈塔上面",
+          "correct": false
+        },
+        {
+          "t": "在高山山頂",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "prompt": "攤位上擺滿了什麼東西？",
+      "options": [
+        {
+          "t": "新鮮蔬菜和水果",
+          "correct": true
+        },
+        {
+          "t": "消防車和雲梯",
+          "correct": false
+        },
+        {
+          "t": "書架和繪本",
+          "correct": false
+        }
+      ]
+    }
+  ],
+  "sentenceChoice": [
+    {
+      "t": "大家在傳統市場挑選新鮮蔬果。",
+      "correct": true
+    },
+    {
+      "t": "小朋友在燈塔上堆雪人。",
+      "correct": false
+    },
+    {
+      "t": "護士在沙漠裡划小船。",
+      "correct": false
+    }
+  ],
+  "blocks": {
+    "who": [
+      "大家",
+      "小企鵝",
+      "消防員"
+    ],
+    "where": [
+      "在傳統市場",
+      "在消防局",
+      "在太空裡"
+    ],
+    "what": [
+      "買新鮮蔬果",
+      "搭纜車",
+      "看流星"
+    ],
+    "answer": {
+      "who": "大家",
+      "where": "在傳統市場",
+      "what": "買新鮮蔬果"
+    }
+  },
+  "rubric": {
+    "who": [
+      "大家",
+      "人們",
+      "大人",
+      "媽媽",
+      "奶奶",
+      "阿姨",
+      "老闆",
+      "客人"
+    ],
+    "where": [
+      "傳統市場",
+      "菜市場",
+      "市場",
+      "攤位",
+      "水果攤",
+      "菜攤"
+    ],
+    "what": [
+      "買菜",
+      "買水果",
+      "挑菜",
+      "選蔬果",
+      "逛市場",
+      "買東西"
+    ],
+    "sceneDescription": "早上熱鬧的傳統市場裡，人們站在擺滿新鮮蔬菜水果的攤位前挑選買菜。"
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "id": "night-market-snacks",
+  "title": "夜市逛街吃點心",
+  "titleChars": [
+    {
+      "c": "夜",
+      "z": "ㄧㄝˋ"
+    },
+    {
+      "c": "市",
+      "z": "ㄕˋ"
+    },
+    {
+      "c": "逛",
+      "z": "ㄍㄨㄤˋ"
+    },
+    {
+      "c": "街",
+      "z": "ㄐㄧㄝ"
+    },
+    {
+      "c": "吃",
+      "z": "ㄔ"
+    },
+    {
+      "c": "點",
+      "z": "ㄉㄧㄢˇ"
+    },
+    {
+      "c": "心",
+      "z": "ㄒㄧㄣ"
+    }
+  ],
+  "image": "assets/scene.jpg",
+  "imageCredit": "Guess Tsai@flickr (Wikimedia Commons)",
+  "imageLicense": "CC BY-SA 2.0",
+  "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Crowd_at_the_Kenting_Night_Market_20100925.jpg",
+  "concepts": [
+    "night-market"
+  ],
+  "q1": [
+    {
+      "prompt": "這張照片是什麼時候的熱鬧場景？",
+      "options": [
+        {
+          "t": "晚上的夜市",
+          "correct": true
+        },
+        {
+          "t": "早上的稻田",
+          "correct": false
+        },
+        {
+          "t": "安靜的圖書館",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "prompt": "大家在夜市裡可以做什麼？",
+      "options": [
+        {
+          "t": "逛街吃好吃的小吃",
+          "correct": true
+        },
+        {
+          "t": "開消防車灑水",
+          "correct": false
+        },
+        {
+          "t": "在池塘裡游泳",
+          "correct": false
+        }
+      ]
+    }
+  ],
+  "sentenceChoice": [
+    {
+      "t": "大家晚上在夜市裡逛街吃小吃。",
+      "correct": true
+    },
+    {
+      "t": "農夫在夜市裡駕駛大帆船。",
+      "correct": false
+    },
+    {
+      "t": "醫生在雲朵上面種花草。",
+      "correct": false
+    }
+  ],
+  "blocks": {
+    "who": [
+      "大家",
+      "小青蛙",
+      "小鳥"
+    ],
+    "where": [
+      "在夜市裡",
+      "在鳥巢裡",
+      "在醫院裡"
+    ],
+    "what": [
+      "逛街吃小吃",
+      "孵小鳥蛋",
+      "量體溫"
+    ],
+    "answer": {
+      "who": "大家",
+      "where": "在夜市裡",
+      "what": "逛街吃小吃"
+    }
+  },
+  "rubric": {
+    "who": [
+      "大家",
+      "人們",
+      "遊客",
+      "大人",
+      "小朋友",
+      "一家人",
+      "客人"
+    ],
+    "where": [
+      "夜市",
+      "小吃街",
+      "攤位前",
+      "街上",
+      "台灣夜市"
+    ],
+    "what": [
+      "逛街",
+      "逛夜市",
+      "吃點心",
+      "吃小吃",
+      "買東西",
+      "散步"
+    ],
+    "sceneDescription": "晚上燈火通明的台灣夜市街道上，好多大人小孩開心地逛攤位、買好吃的小吃點心。"
+  }
+}

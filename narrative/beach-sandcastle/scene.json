@@ -1,0 +1,133 @@
+{
+  "id": "beach-sandcastle",
+  "title": "沙灘堆沙堡",
+  "titleChars": [
+    {
+      "c": "沙",
+      "z": "ㄕㄚ"
+    },
+    {
+      "c": "灘",
+      "z": "ㄊㄢ"
+    },
+    {
+      "c": "堆",
+      "z": "ㄉㄨㄟ"
+    },
+    {
+      "c": "沙",
+      "z": "ㄕㄚ"
+    },
+    {
+      "c": "堡",
+      "z": "ㄅㄠˇ"
+    }
+  ],
+  "image": "assets/scene.jpg",
+  "imageCredit": "Diego Delso (Wikimedia Commons)",
+  "imageLicense": "CC BY-SA 3.0",
+  "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Playa_de_Levante,_Benidorm,_Espa%C3%B1a,_2014-07-02,_DD_03.JPG",
+  "concepts": [
+    "beach",
+    "ocean"
+  ],
+  "q1": [
+    {
+      "prompt": "人們正在沙灘上做什麼？",
+      "options": [
+        {
+          "t": "堆大沙堡",
+          "correct": true
+        },
+        {
+          "t": "看繪本",
+          "correct": false
+        },
+        {
+          "t": "插秧苗",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "prompt": "這個場景是在哪裡？",
+      "options": [
+        {
+          "t": "在海邊沙灘",
+          "correct": true
+        },
+        {
+          "t": "在圖書館",
+          "correct": false
+        },
+        {
+          "t": "在捷運車廂",
+          "correct": false
+        }
+      ]
+    }
+  ],
+  "sentenceChoice": [
+    {
+      "t": "叔叔在沙灘上用心地堆大沙堡。",
+      "correct": true
+    },
+    {
+      "t": "農夫在海洋裡寫毛筆字。",
+      "correct": false
+    },
+    {
+      "t": "醫生在高山頂上賣水果。",
+      "correct": false
+    }
+  ],
+  "blocks": {
+    "who": [
+      "叔叔",
+      "消防員",
+      "護士阿姨"
+    ],
+    "where": [
+      "在沙灘上",
+      "在郵局裡",
+      "在圖書館"
+    ],
+    "what": [
+      "堆大沙堡",
+      "量體溫",
+      "寄卡片"
+    ],
+    "answer": {
+      "who": "叔叔",
+      "where": "在沙灘上",
+      "what": "堆大沙堡"
+    }
+  },
+  "rubric": {
+    "who": [
+      "叔叔",
+      "大人",
+      "爸爸",
+      "人們",
+      "小朋友",
+      "男生",
+      "藝術家"
+    ],
+    "where": [
+      "沙灘",
+      "海邊",
+      "海灘",
+      "沙地上",
+      "海岸"
+    ],
+    "what": [
+      "堆沙堡",
+      "玩沙",
+      "蓋城堡",
+      "做沙堡",
+      "挖沙子",
+      "堆大沙堡"
+    ],
+    "sceneDescription": "晴朗的海邊沙灘上，一位穿黃衣服的叔叔專心地堆砌一座壯觀的大沙堡。"
+  }
+}

@@ -1,0 +1,138 @@
+{
+  "id": "cable-car-mountain",
+  "title": "搭纜車看高山",
+  "titleChars": [
+    {
+      "c": "搭",
+      "z": "ㄉㄚ"
+    },
+    {
+      "c": "纜",
+      "z": "ㄌㄢˇ"
+    },
+    {
+      "c": "車",
+      "z": "ㄔㄜ"
+    },
+    {
+      "c": "看",
+      "z": "ㄎㄢˋ"
+    },
+    {
+      "c": "高",
+      "z": "ㄍㄠ"
+    },
+    {
+      "c": "山",
+      "z": "ㄕㄢ"
+    }
+  ],
+  "image": "assets/scene.jpg",
+  "imageCredit": "Vivu Vietnam (Wikimedia Commons)",
+  "imageLicense": "CC BY-SA 4.0",
+  "imageSourceUrl": "https://commons.wikimedia.org/wiki/File:Fansipan_cable_car_aerial_view_terraced_rice_fields_Sa_Pa_Viet_Nam.jpg",
+  "concepts": [
+    "cable-car",
+    "mountain"
+  ],
+  "q1": [
+    {
+      "prompt": "吊在空中鋼索上慢慢前進的是什麼？",
+      "options": [
+        {
+          "t": "纜車",
+          "correct": true
+        },
+        {
+          "t": "渡輪",
+          "correct": false
+        },
+        {
+          "t": "救護車",
+          "correct": false
+        }
+      ]
+    },
+    {
+      "prompt": "纜車下方可以看到什麼風景？",
+      "options": [
+        {
+          "t": "綠油油的高山和樹林",
+          "correct": true
+        },
+        {
+          "t": "醫院的病房",
+          "correct": false
+        },
+        {
+          "t": "超市的貨架",
+          "correct": false
+        }
+      ]
+    }
+  ],
+  "sentenceChoice": [
+    {
+      "t": "大家在高山空中搭纜車欣賞風景。",
+      "correct": true
+    },
+    {
+      "t": "小魚在超級市場裡寄包裹。",
+      "correct": false
+    },
+    {
+      "t": "農夫在圖書館裡開帆船。",
+      "correct": false
+    }
+  ],
+  "blocks": {
+    "who": [
+      "大家",
+      "小青蛙",
+      "醫生"
+    ],
+    "where": [
+      "在高山空中",
+      "在傳統市場",
+      "在郵局裡"
+    ],
+    "what": [
+      "搭纜車看風景",
+      "買青菜水果",
+      "幫病人看病"
+    ],
+    "answer": {
+      "who": "大家",
+      "where": "在高山空中",
+      "what": "搭纜車看風景"
+    }
+  },
+  "rubric": {
+    "who": [
+      "大家",
+      "人們",
+      "旅客",
+      "乘客",
+      "小朋友",
+      "家人",
+      "纜車"
+    ],
+    "where": [
+      "高山",
+      "山谷",
+      "空中",
+      "山上",
+      "山林上空",
+      "天上"
+    ],
+    "what": [
+      "搭纜車",
+      "坐纜車",
+      "看風景",
+      "看山景",
+      "上山",
+      "前進"
+    ],
+    "sceneDescription": "翠綠的高山與樹林上空，纜車沿著鋼索平穩前進，載著大家從高空欣賞山景。"
+  }
+}
