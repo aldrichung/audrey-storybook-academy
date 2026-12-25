@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <title>Math Practice UI 1024x768 E2E Harness</title>
+  <style>
+    body { margin: 0; padding: 0; }
+    #appFrame {
+      width: 1024px;
+      height: 768px;
+      border: none;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <iframe id="appFrame" src="about:blank"></iframe>
+  <pre id="mathE2eOutput">RUNNING...</pre>
+
+  <script type="module">
+    import { generateQuestion, QUESTION_TYPES } from "../js/math/generator.js";
+    import { renderQuestionVisuals } from "../js/math/renderer.js";
+
+    const checks = [];
+
+    function assert(cond, msg) {
+      if (!cond) throw new Error(msg || "Assertion failed");
+    }
+
+    async function runCheck(name, fn) {
+      try {
+        await fn();
+        checks.push({ name, passed: true });
+      } catch (err) {
+        checks.push({
+          name,
+          passed: false,
+          error: err && err.message ? err.message : String(err),
+        });
+      }
+    }
+
+    function wait(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function waitFor(predicate, timeoutMs = 5000, stepMs = 40) {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const val = predicate();
+        if (val) return val;
+        await wait(stepMs);
+      }
+      throw new Error("Timed out waiting for condition");
+    }
+
+    function checkLayoutAndTouchTargets(win, scopeEl, label) {
+      const docEl = win.document.documentElement;
+      assert(
+        docEl.scrollWidth <= win.innerWidth + 1,
+        `${label}: horizontal overflow detected (${docEl.scrollWidth} > ${win.innerWidth})`
+      );
+      const buttons = scopeEl.querySelectorAll("button:not(.hidden)");
+      assert(buttons.length > 0, `${label}: expected visible buttons`);
+      for (const btn of buttons) {
+        const style = win.getComputedStyle(btn);
+        if (style.display === "none" || style.visibility === "hidden") continue;
+        const rect = btn.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) continue;
+        assert(
+          rect.width >= 48 && rect.height >= 48,
+          `${label}: button "${btn.textContent.trim()}" touch target too small (${Math.round(rect.width)}x${Math.round(rect.height)})`
+        );
+      }
+    }
+
+    // Seed clean progress with recommended level = 3 before loading index.html
+    localStorage.clear();
+    localStorage.setItem(
+      "audrey.progress.v2",
+      JSON.stringify({
+        version: 2,
+        migratedFromV1: true,
+        lessons: {},
+        badges: {},
+        math: {
+          level: 3,
+          totalStars: 0,
+          roundsCompleted: 0,
+          history: [],
+          weakTypes: {},
+          streakPassCount: 0,
+        },
+        concepts: {},
+        narrative: {},
+        settings: { autoLevelUp: true },
+      })
+    );
+
+    const frame = document.getElementById("appFrame");
+    let uncaughtErrors = [];
+    let micCalls = 0;
+
+    await new Promise((resolve, reject) => {
+      frame.onload = () => resolve();
+      frame.onerror = (e) => reject(e);
+      frame.src = "../index.html";
+    });
+
+    const win = frame.contentWindow;
+    const doc = frame.contentDocument;
+
+    win.addEventListener("error", (ev) => {
+      uncaughtErrors.push(ev.message || String(ev.error));
+    });
+    win.addEventListener("unhandledrejection", (ev) => {
+      uncaughtErrors.push(String(ev.reason));
+    });
+
+    // Install strict microphone / recording / speech recognition traps
+    try {
+      if (win.navigator && win.navigator.mediaDevices) {
+        win.navigator.mediaDevices.getUserMedia = () => {
+          micCalls++;
+          throw new Error("FORBIDDEN: getUserMedia called in math mode!");
+        };
+      }
+    } catch (_) {}
+    try {
+      win.MediaRecorder = function () {
+        micCalls++;
+        throw new Error("FORBIDDEN: MediaRecorder called in math mode!");
+      };
+      win.SpeechRecognition = function () {
+        micCalls++;
+        throw new Error("FORBIDDEN: SpeechRecognition called in math mode!");
+      };
+      win.webkitSpeechRecognition = function () {
+        micCalls++;
+        throw new Error("FORBIDDEN: webkitSpeechRecognition called in math mode!");
+      };
+    } catch (_) {}
+
+    // Wait for ES module js/math/index.js to register math mode (no longer placeholder)
+    await waitFor(() => {
+      const btn = doc.querySelector('.mode-card[data-mode-id="math"]');
+      return btn && !btn.classList.contains("is-placeholder");
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    const previewMode = params.get("preview");
+    if (previewMode === "level" || previewMode === "quiz") {
+      doc.querySelector('.mode-card[data-mode-id="math"]').click();
+      await waitFor(() => doc.querySelector('[data-view="level-select"]'));
+      if (previewMode === "quiz") {
+        doc.querySelector('[data-testid="math-start-btn"]').click();
+        await waitFor(() => doc.querySelector('[data-view="quiz"]'));
+      }
+      document.getElementById("mathE2eOutput").textContent = JSON.stringify({ preview: previewMode });
+    } else {
+    await runCheck("Math mode registers cleanly and enters level-select with recommended level", async () => {
+      const mathCard = doc.querySelector('.mode-card[data-mode-id="math"]');
+      assert(mathCard, "math mode card not found");
+      mathCard.click();
+
+      const levelView = await waitFor(() => doc.querySelector('[data-view="level-select"]'));
+      assert(levelView, "level-select view did not render");
+
+      const recLevelBtn = doc.querySelector('.math-level-btn[data-level="3"]');
+      assert(recLevelBtn && recLevelBtn.classList.contains("is-selected"), "expected L3 recommended & selected");
+      assert(recLevelBtn.querySelector(".math-rec-badge"), "expected recommended badge on L3");
+
+      // Parent can manually switch level to L2 then L4
+      const l2Btn = doc.querySelector('.math-level-btn[data-level="2"]');
+      l2Btn.click();
+      assert(l2Btn.classList.contains("is-selected"), "switching to L2 should select L2");
+
+      const l4Btn = doc.querySelector('.math-level-btn[data-level="4"]');
+      l4Btn.click();
+      assert(l4Btn.classList.contains("is-selected"), "switching to L4 should select L4");
+
+      checkLayoutAndTouchTargets(win, levelView, "level-select");
+    });
+
+    await runCheck("5-question flow, retry-2-times-then-reveal, touch targets >= 48px, and star persistence", async () => {
+      const startBtn = doc.querySelector('[data-testid="math-start-btn"]');
+      assert(startBtn, "start button missing");
+      startBtn.click();
+
+      for (let qIdx = 0; qIdx < 5; qIdx++) {
+        const quizCard = await waitFor(() => {
+          const el = doc.querySelector('[data-view="quiz"]');
+          return el && el.dataset.questionIndex === String(qIdx) ? el : null;
+        });
+
+        checkLayoutAndTouchTargets(win, doc.getElementById("modeHost"), `quiz-Q${qIdx + 1}`);
+
+        const wrongBtns = Array.from(quizCard.querySelectorAll('.math-option-btn[data-correct="false"]'));
+        const correctBtn = quizCard.querySelector('.math-option-btn[data-correct="true"]');
+        const nextBtn = quizCard.querySelector('[data-testid="math-next-btn"]');
+        const feedback = quizCard.querySelector('[data-testid="math-feedback"]');
+
+        assert(wrongBtns.length === 2, `Q${qIdx + 1}: expected 2 wrong options`);
+        assert(correctBtn, `Q${qIdx + 1}: expected 1 correct option`);
+        assert(nextBtn.classList.contains("hidden"), `Q${qIdx + 1}: next button must be hidden initially`);
+
+        if (qIdx === 0) {
+          // Test: wrong 1st try -> hint & retryable
+          wrongBtns[0].click();
+          assert(!feedback.classList.contains("hidden"), "Q1: hint should show after 1st wrong");
+          assert(nextBtn.classList.contains("hidden"), "Q1: must not skip after 1st wrong");
+          assert(!correctBtn.disabled, "Q1: options must stay enabled for retry 1");
+
+          // Test: wrong 2nd try (retry #1) -> hint & still retryable
+          wrongBtns[1].click();
+          assert(nextBtn.classList.contains("hidden"), "Q1: must not skip after retry #1");
+          assert(!correctBtn.disabled, "Q1: options must stay enabled for retry 2");
+
+          // Test: wrong 3rd try (retry #2 still wrong) -> reveal answer, mark wrong, allow next
+          wrongBtns[0].click();
+          assert(correctBtn.classList.contains("is-correct"), "Q1: correct answer must be revealed after 2 retries");
+          assert(correctBtn.disabled, "Q1: options must lock after 2 retries");
+          assert(!nextBtn.classList.contains("hidden"), "Q1: next button must appear after reveal");
+        } else if (qIdx === 1) {
+          // Test: wrong once -> retry -> then answer correctly
+          wrongBtns[0].click();
+          assert(!correctBtn.disabled, "Q2: should be able to retry");
+          correctBtn.click();
+          assert(correctBtn.classList.contains("is-correct"), "Q2: correct choice highlighted");
+          assert(!nextBtn.classList.contains("hidden"), "Q2: next button visible after correct");
+        } else {
+          // Q3..Q5: answer correctly on first try
+          correctBtn.click();
+          assert(correctBtn.classList.contains("is-correct"), `Q${qIdx + 1}: correct choice highlighted`);
+          assert(!nextBtn.classList.contains("hidden"), `Q${qIdx + 1}: next button visible`);
+        }
+
+        // Also test clicking speak button does not throw or trigger microphone
+        const speakBtn = quizCard.querySelector('[data-testid="math-speak-btn"]');
+        if (speakBtn) speakBtn.click();
+
+        nextBtn.click();
+      }
+
+      // Verify summary view
+      const summaryCard = await waitFor(() => doc.querySelector('[data-view="summary"]'));
+      assert(summaryCard, "summary screen did not appear after 5 questions");
+      checkLayoutAndTouchTargets(win, summaryCard, "summary");
+
+      const correctText = summaryCard.querySelector('[data-testid="summary-correct"]').textContent.trim();
+      assert(correctText === "4 / 5", `expected "4 / 5", got "${correctText}"`);
+
+      const starsText = summaryCard.querySelector('[data-testid="summary-stars"]').textContent.trim();
+      assert(starsText.includes("+4"), `expected "+4" stars, got "${starsText}"`);
+
+      // Verify AudreyProgress persistence
+      const savedMath = win.AudreyProgress.get("math");
+      assert(savedMath.totalStars === 4, `expected persisted totalStars=4, got ${savedMath.totalStars}`);
+      assert(savedMath.roundsCompleted === 1, `expected roundsCompleted=1, got ${savedMath.roundsCompleted}`);
+      assert(Array.isArray(savedMath.history) && savedMath.history.length === 1, "expected 1 history record");
+      assert(savedMath.history[0].items.length === 5, "expected 5 recorded items");
+      assert(savedMath.history[0].items[0].correct === false && savedMath.history[0].items[0].retries === 2, "Q1 wrong record mismatch");
+      assert(savedMath.history[0].items[1].correct === true && savedMath.history[0].items[1].retries === 1, "Q2 retry record mismatch");
+
+      // Verify "再來一回" starts a fresh round
+      const againBtn = summaryCard.querySelector('[data-testid="math-again-btn"]');
+      againBtn.click();
+      const freshQ = await waitFor(() => {
+        const el = doc.querySelector('[data-view="quiz"]');
+        return el && el.dataset.questionIndex === "0" ? el : null;
+      });
+      assert(freshQ, "play again did not start new round at Q1");
+    });
+
+    await runCheck("All 8 question types render visual content cleanly (including L5 SVG clock)", async () => {
+      const sampleSpecs = [
+        [1, "count"],
+        [3, "add"],
+        [4, "subtract"],
+        [2, "compare"],
+        [5, "pattern"],
+        [5, "choice"],
+        [2, "missing"],
+        [2, "number-order"],
+      ];
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      for (const [lvl, type] of sampleSpecs) {
+        const q = generateQuestion(lvl, type);
+        const api = renderQuestionVisuals(host, q);
+        assert(host.children.length > 0, `renderer produced empty DOM for ${type}`);
+        if (type === "choice" && lvl === 5) {
+          assert(host.querySelector("svg.math-clock-svg"), "L5 choice must render SVG analog clock");
+        }
+        if (type === "missing") {
+          assert(host.querySelector(".is-mystery"), "missing must render mystery slot");
+          api.revealAnswer(q.answer);
+          assert(host.querySelector(".is-revealed"), "revealAnswer must populate mystery slot");
+        }
+      }
+      assert(sampleSpecs.length === QUESTION_TYPES.length, "must cover all 8 question types");
+      host.remove();
+    });
+
+    await runCheck("Zero microphone/recording API calls and zero uncaught JS errors", async () => {
+      // Exit math mode cleanly
+      const backBtn = doc.getElementById("modeBackBtn");
+      backBtn.click();
+      await wait(120);
+      assert(micCalls === 0, `Expected 0 mic/recorder/SR calls, got ${micCalls}`);
+      assert(uncaughtErrors.length === 0, `Uncaught errors: ${uncaughtErrors.join(" | ")}`);
+    });
+
+    const passed = checks.filter((c) => c.passed).length;
+    const failed = checks.length - passed;
+    document.getElementById("mathE2eOutput").textContent = JSON.stringify(
+      {
+        total: checks.length,
+        passed,
+        failed,
+        micCalls,
+        checks,
+      },
+      null,
+      2
+    );
+    }
+  </script>
+</body>
+</html>
