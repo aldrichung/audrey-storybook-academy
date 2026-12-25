@@ -102,7 +102,7 @@
   "photos": [
     {
       "file": "assets/1.jpg",
-      "caption": "穿著防護衣與頭盔的消防員正專心練習噴水滅火。",
+      "caption": "穿著防護衣與頭盔的消防員正拉著水管準備救援。",
       "captionChars": [
         {
           "c": "穿",
@@ -157,6 +157,96 @@
           "z": "ㄓㄥˋ"
         },
         {
+          "c": "拉",
+          "z": "ㄌㄚ"
+        },
+        {
+          "c": "著",
+          "z": "˙ㄓㄜ"
+        },
+        {
+          "c": "水",
+          "z": "ㄕㄨㄟˇ"
+        },
+        {
+          "c": "管",
+          "z": "ㄍㄨㄢˇ"
+        },
+        {
+          "c": "準",
+          "z": "ㄓㄨㄣˇ"
+        },
+        {
+          "c": "備",
+          "z": "ㄅㄟˋ"
+        },
+        {
+          "c": "救",
+          "z": "ㄐㄧㄡˋ"
+        },
+        {
+          "c": "援",
+          "z": "ㄩㄢˊ"
+        },
+        {
+          "c": "。",
+          "z": ""
+        }
+      ],
+      "credit": "總統府 (Wikimedia Commons)",
+      "license": "CC BY 2.0",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Firefighters_with_firefighting_equipments_in_a_disaster_prevention_and_rescue_drill_in_Keelung_20210507.jpg",
+      "photoType": "real"
+    },
+    {
+      "file": "assets/2.jpg",
+      "caption": "勇敢的消防員握緊水管，專心練習噴水滅火。",
+      "captionChars": [
+        {
+          "c": "勇",
+          "z": "ㄩㄥˇ"
+        },
+        {
+          "c": "敢",
+          "z": "ㄍㄢˇ"
+        },
+        {
+          "c": "的",
+          "z": "˙ㄉㄜ"
+        },
+        {
+          "c": "消",
+          "z": "ㄒㄧㄠ"
+        },
+        {
+          "c": "防",
+          "z": "ㄈㄤˊ"
+        },
+        {
+          "c": "員",
+          "z": "ㄩㄢˊ"
+        },
+        {
+          "c": "握",
+          "z": "ㄨㄛˋ"
+        },
+        {
+          "c": "緊",
+          "z": "ㄐㄧㄣˇ"
+        },
+        {
+          "c": "水",
+          "z": "ㄕㄨㄟˇ"
+        },
+        {
+          "c": "管",
+          "z": "ㄍㄨㄢˇ"
+        },
+        {
+          "c": "，",
+          "z": ""
+        },
+        {
           "c": "專",
           "z": "ㄓㄨㄢ"
         },
@@ -193,91 +283,9 @@
           "z": ""
         }
       ],
-      "credit": "總統府 / Official Photo by Shufu Liu / Office of the President Perspective corre... (Wikimedia Commons)",
-      "license": "CC BY 2.0",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Rescue_workers_near_the_semi-collapsed_ten-story_Uranus_Building_on_Xuanyuan_Road_after_the_2024_Hualien_earthquake.jpg",
-      "photoType": "real"
-    },
-    {
-      "file": "assets/2.jpg",
-      "caption": "勇敢的消防員拿著水管保護大家的安全。",
-      "captionChars": [
-        {
-          "c": "勇",
-          "z": "ㄩㄥˇ"
-        },
-        {
-          "c": "敢",
-          "z": "ㄍㄢˇ"
-        },
-        {
-          "c": "的",
-          "z": "˙ㄉㄜ"
-        },
-        {
-          "c": "消",
-          "z": "ㄒㄧㄠ"
-        },
-        {
-          "c": "防",
-          "z": "ㄈㄤˊ"
-        },
-        {
-          "c": "員",
-          "z": "ㄩㄢˊ"
-        },
-        {
-          "c": "拿",
-          "z": "ㄋㄚˊ"
-        },
-        {
-          "c": "著",
-          "z": "˙ㄓㄜ"
-        },
-        {
-          "c": "水",
-          "z": "ㄕㄨㄟˇ"
-        },
-        {
-          "c": "管",
-          "z": "ㄍㄨㄢˇ"
-        },
-        {
-          "c": "保",
-          "z": "ㄅㄠˇ"
-        },
-        {
-          "c": "護",
-          "z": "ㄏㄨˋ"
-        },
-        {
-          "c": "大",
-          "z": "ㄉㄚˋ"
-        },
-        {
-          "c": "家",
-          "z": "ㄐㄧㄚ"
-        },
-        {
-          "c": "的",
-          "z": "˙ㄉㄜ"
-        },
-        {
-          "c": "安",
-          "z": "ㄢ"
-        },
-        {
-          "c": "全",
-          "z": "ㄑㄩㄢˊ"
-        },
-        {
-          "c": "。",
-          "z": ""
-        }
-      ],
-      "credit": "Graham Mitchell (Wikimedia Commons)",
-      "license": "CC BY 2.0",
-      "sourceUrl": "https://commons.wikimedia.org/wiki/File:CDDFRS_STANHOPE_-_NBAC_2022_-_049.jpg",
+      "credit": "U.S. Air Force AFCENT by Senior Airman Violette Hosack (Wikimedia Commons)",
+      "license": "公有領域",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:379th_ECES_firefighters_host_Firefighter_for_a_Day_(8830828).jpg",
       "photoType": "real"
     }
   ],
