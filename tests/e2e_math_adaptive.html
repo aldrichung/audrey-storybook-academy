@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <title>Math Adaptive & Parent Progress 1024x768 E2E Harness</title>
+  <style>
+    body { margin: 0; padding: 0; }
+    #appFrame {
+      width: 1024px;
+      height: 768px;
+      border: none;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <iframe id="appFrame" src="about:blank"></iframe>
+  <pre id="adaptiveE2eOutput">RUNNING...</pre>
+
+  <script type="module">
+    import {
+      applyLevelUp,
+      createEmptyMathState,
+      getLevelUpSuggestion,
+      getRecentHistory,
+      recordMathRound,
+    } from "../js/math/adaptive.js";
+    import { generateRound } from "../js/math/generator.js";
+
+    const checks = [];
+
+    function assert(cond, msg) {
+      if (!cond) throw new Error(msg || "Assertion failed");
+    }
+
+    async function runCheck(name, fn) {
+      try {
+        await fn();
+        checks.push({ name, passed: true });
+      } catch (err) {
+        checks.push({
+          name,
+          passed: false,
+          error: err && err.message ? err.message : String(err),
+        });
+      }
+    }
+
+    function wait(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function waitFor(predicate, timeoutMs = 5000, stepMs = 40) {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const val = predicate();
+        if (val) return val;
+        await wait(stepMs);
+      }
+      throw new Error("Timed out waiting for condition");
+    }
+
+    function checkLayout(win, scopeEl, label) {
+      const docEl = win.document.documentElement;
+      assert(
+        docEl.scrollWidth <= win.innerWidth + 1,
+        `${label}: horizontal overflow (${docEl.scrollWidth} > ${win.innerWidth})`
+      );
+      const buttons = scopeEl.querySelectorAll("button:not(.hidden)");
+      for (const btn of buttons) {
+        const st = win.getComputedStyle(btn);
+        if (st.display === "none" || st.visibility === "hidden") continue;
+        const rect = btn.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) continue;
+        assert(
+          rect.width >= 48 && rect.height >= 48,
+          `${label}: button "${btn.textContent.trim()}" smaller than 48px (${Math.round(rect.width)}x${Math.round(rect.height)})`
+        );
+      }
+    }
+
+    // Seed 12 rounds of history with level=2, streakPassCount=2 (so next >=80% round hits 3-streak!), and weakTypes={missing: 2}
+    const seededHistory = [];
+    for (let i = 1; i <= 12; i++) {
+      const day = String(i).padStart(2, "0");
+      seededHistory.push({
+        date: `2026-12-${day}T10:30:00.000Z`,
+        level: 2,
+        total: 5,
+        correct: i >= 11 ? 4 : 3,
+        accuracy: i >= 11 ? 80 : 60,
+        stars: i >= 11 ? 4 : 3,
+        wrongTypes: i === 12 ? ["missing"] : ["compare"],
+        items: [
+          { type: "count", correct: true, retries: 0 },
+          { type: "compare", correct: true, retries: 0 },
+          { type: "number-order", correct: true, retries: 0 },
+          { type: "count", correct: i >= 11, retries: i >= 11 ? 0 : 2 },
+          { type: "missing", correct: false, retries: 2 },
+        ],
+      });
+    }
+
+    localStorage.clear();
+    localStorage.setItem(
+      "audrey.progress.v2",
+      JSON.stringify({
+        version: 2,
+        migratedFromV1: true,
+        lessons: {},
+        badges: {},
+        math: {
+          level: 2,
+          totalStars: 38,
+          roundsCompleted: 12,
+          lastPlayed: "2026-12-12T10:30:00.000Z",
+          history: seededHistory,
+          weakTypes: { missing: 2 },
+          streakPassCount: 2,
+        },
+        concepts: {},
+        narrative: {},
+        settings: { autoLevelUp: true },
+      })
+    );
+
+    const frame = document.getElementById("appFrame");
+    let uncaughtErrors = [];
+    await new Promise((resolve, reject) => {
+      frame.onload = () => resolve();
+      frame.onerror = (e) => reject(e);
+      frame.src = "../index.html";
+    });
+
+    const win = frame.contentWindow;
+    const doc = frame.contentDocument;
+    win.addEventListener("error", (e) => uncaughtErrors.push(e.message || String(e.error)));
+
+    await waitFor(() => {
+      const btn = doc.querySelector('.mode-card[data-mode-id="math"]');
+      return btn && !btn.classList.contains("is-placeholder");
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("preview") === "parent") {
+      doc.querySelector('.mode-card[data-mode-id="math"]').click();
+      await waitFor(() => doc.querySelector('[data-testid="math-parent-progress-btn"]'));
+      doc.querySelector('[data-testid="math-parent-progress-btn"]').click();
+      await waitFor(() => doc.querySelector('[data-view="parent-progress"]'));
+      document.getElementById("adaptiveE2eOutput").textContent = JSON.stringify({ preview: "parent" });
+    } else {
+      await runCheck("Adaptive pure module: weakTypes weighting, 3-streak level-up, autoLevelUp toggle, recent 10", async () => {
+        let st = createEmptyMathState(2);
+        const passItems = [
+          { type: "count", correct: true, retries: 0 },
+          { type: "compare", correct: true, retries: 0 },
+          { type: "number-order", correct: true, retries: 0 },
+          { type: "count", correct: true, retries: 0 },
+          { type: "missing", correct: false, retries: 2 },
+        ];
+        for (let i = 0; i < 3; i++) {
+          st = recordMathRound(st, { level: 2, items: passItems }, { autoLevelUp: true }).mathState;
+        }
+        assert(st.weakTypes.missing >= 2, "missing weak weight must accumulate");
+        assert(getLevelUpSuggestion(st, { autoLevelUp: true }).toLevel === 3, "must suggest L3");
+        assert(getLevelUpSuggestion(st, { autoLevelUp: false }) === null, "autoLevelUp=false must suppress suggestion");
+
+        // Verify boosted generation
+        let boosted = 0;
+        let base = 0;
+        for (let i = 0; i < 80; i++) {
+          base += generateRound(2).questions.filter((q) => q.type === "missing").length;
+          boosted += generateRound(2, { weakTypes: st.weakTypes }).questions.filter((q) => q.type === "missing").length;
+        }
+        assert(boosted / 80 >= base / 80 + 1.0, "weakTypes must increase appearance by >= +1");
+
+        const up = applyLevelUp(st, 3);
+        assert(up.level === 3 && up.streakPassCount === 0, "applyLevelUp must set level and reset streak");
+        assert(getRecentHistory(st, 10).length === 3, "recent history length");
+      });
+
+      await runCheck("Complete 3rd >=80% round -> shows level-up suggestion; weakTypes & history updated", async () => {
+        doc.querySelector('.mode-card[data-mode-id="math"]').click();
+        await waitFor(() => doc.querySelector('[data-view="level-select"]'));
+
+        // Weak strip should mention 少了哪個數
+        const weakStrip = doc.querySelector('[data-testid="math-weak-strip"]');
+        assert(weakStrip && weakStrip.textContent.includes("少了哪個數"), "weak strip should display missing type");
+
+        // Start round on L2 and answer 4/5 correctly (Q1 fail after 2 retries, Q2..Q5 pass)
+        doc.querySelector('[data-testid="math-start-btn"]').click();
+        let missingCountThisRound = 0;
+
+        for (let qIdx = 0; qIdx < 5; qIdx++) {
+          const card = await waitFor(() => {
+            const el = doc.querySelector('[data-view="quiz"]');
+            return el && el.dataset.questionIndex === String(qIdx) ? el : null;
+          });
+          if (card.dataset.questionType === "missing") missingCountThisRound++;
+          const correctBtn = card.querySelector('.math-option-btn[data-correct="true"]');
+          const wrongBtn = card.querySelector('.math-option-btn[data-correct="false"]');
+          if (qIdx === 0) {
+            wrongBtn.click();
+            wrongBtn.click();
+            wrongBtn.click(); // fail after 2 retries
+          } else {
+            correctBtn.click();
+          }
+          doc.querySelector('[data-testid="math-next-btn"]').click();
+        }
+
+        // Because weakTypes={missing:2}, missing must appear >= 2 times in this round
+        assert(missingCountThisRound >= 2, `Expected weak type "missing" >= 2 times, got ${missingCountThisRound}`);
+
+        // Summary should display level-up suggestion banner (3 consecutive >= 80%)
+        const summary = await waitFor(() => doc.querySelector('[data-view="summary"]'));
+        const banner = summary.querySelector('[data-testid="level-up-suggestion"]');
+        assert(banner && banner.textContent.includes("L3"), "expected L3 auto level-up suggestion banner");
+        checkLayout(win, summary, "summary-with-levelup");
+      });
+
+      await runCheck("Parent progress page displays level, weakTypes, recent 10 rounds, and autoLevelUp toggle suppresses suggestion", async () => {
+        doc.querySelector('[data-testid="summary-parent-progress-btn"]').click();
+        const parentView = await waitFor(() => doc.querySelector('[data-view="parent-progress"]'));
+        checkLayout(win, parentView, "parent-progress");
+
+        // Current level
+        const levelText = parentView.querySelector('[data-testid="parent-current-level"]').textContent;
+        assert(levelText.includes("L2"), `expected L2 in parent view, got ${levelText}`);
+
+        // Weak types visible
+        const weakBox = parentView.querySelector('[data-testid="parent-weak-types"]');
+        assert(weakBox && weakBox.querySelectorAll(".math-weak-chip").length >= 1, "expected weak chips in parent view");
+
+        // Recent 10 rows (total history is now 13 -> must cap display at 10)
+        const rows = parentView.querySelectorAll('[data-testid="parent-recent-history"] .math-history-row');
+        assert(rows.length === 10, `expected exactly 10 recent history rows, got ${rows.length}`);
+
+        // Suggestion banner initially present
+        assert(parentView.querySelector('[data-testid="level-up-suggestion"]'), "suggestion banner should show while autoLevelUp=true");
+
+        // Toggle autoLevelUp OFF -> banner must vanish immediately and on summary too!
+        const toggleBtn = parentView.querySelector('[data-testid="toggle-auto-levelup-btn"]');
+        toggleBtn.click();
+        await wait(60);
+        assert(win.AudreyProgress.get("settings.autoLevelUp") === false, "settings.autoLevelUp should persist false");
+        assert(!doc.querySelector('[data-testid="level-up-suggestion"]'), "suggestion must disappear when autoLevelUp=false");
+
+        // Go back to summary -> suggestion must STILL be hidden
+        doc.querySelector('[data-testid="parent-back-btn"]').click();
+        const summaryAgain = await waitFor(() => doc.querySelector('[data-view="summary"]'));
+        assert(!summaryAgain.querySelector('[data-testid="level-up-suggestion"]'), "summary must hide suggestion when autoLevelUp=false");
+
+        // Re-open parent view, toggle autoLevelUp back ON, and accept level-up -> persists level=3
+        doc.querySelector('[data-testid="summary-parent-progress-btn"]').click();
+        await waitFor(() => doc.querySelector('[data-view="parent-progress"]'));
+        doc.querySelector('[data-testid="toggle-auto-levelup-btn"]').click();
+        await wait(60);
+        assert(win.AudreyProgress.get("settings.autoLevelUp") === true, "settings.autoLevelUp should persist true");
+
+        const acceptBtn = await waitFor(() => doc.querySelector('[data-testid="accept-level-up-btn"]'));
+        acceptBtn.click();
+        await wait(60);
+        assert(win.AudreyProgress.get("math.level") === 3, "accepting level-up must advance AudreyProgress.math.level to 3");
+        assert(win.AudreyProgress.get("math.streakPassCount") === 0, "accepting level-up must reset streakPassCount");
+        assert(uncaughtErrors.length === 0, `Uncaught errors: ${uncaughtErrors.join(" | ")}`);
+      });
+
+      const passed = checks.filter((c) => c.passed).length;
+      const failed = checks.length - passed;
+      document.getElementById("adaptiveE2eOutput").textContent = JSON.stringify(
+        { total: checks.length, passed, failed, checks },
+        null,
+        2
+      );
+    }
+  </script>
+</body>
+</html>

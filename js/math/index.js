@@ -1,7 +1,20 @@
-// Audrey繪本學堂 — 數學練習模式主控制器 (F1 / Issue #23)
+// Audrey繪本學堂 — 數學練習模式主控制器 (F1 / Issues #23 & #24)
 // 透過 window.registerMode({ id: "math", ... }) 掛載，零麥克風／錄音請求。
+// 包含：選等級、5 題練習、溫柔 2 次重試、錯題追蹤與弱項加權、連續 3 回 >=80% 自動升級建議、簡易家長進度頁。
 
 import { LEVELS, ROUND_SIZE, TYPE_LABELS, generateRound } from "./generator.js";
+import {
+  LEVEL_UP_STREAK_REQUIRED,
+  RECENT_HISTORY_LIMIT,
+  applyLevelUp,
+  clampLevel,
+  getLevelUpSuggestion,
+  getRecentHistory,
+  getWeakTypeSummary,
+  isAutoLevelUpEnabled,
+  normalizeMathState,
+  recordMathRound,
+} from "./adaptive.js";
 import { renderQuestionVisuals } from "./renderer.js";
 import {
   isSpeechSupported,
@@ -21,7 +34,7 @@ function ensureStylesheetLoaded() {
   const link = document.createElement("link");
   link.id = CSS_LINK_ID;
   link.rel = "stylesheet";
-  link.href = new URL("./math.css?v=20261225-2", import.meta.url).href;
+  link.href = new URL("./math.css?v=20261225-3", import.meta.url).href;
   document.head.appendChild(link);
 }
 
@@ -35,34 +48,15 @@ function getProgressStore(ctx) {
   return null;
 }
 
-function clampLevel(val) {
-  const n = Number(val);
-  if (Number.isInteger(n) && n >= 1 && n <= 5) return n;
-  return 1;
+function getMathProgress(store) {
+  if (!store) return normalizeMathState(null);
+  return normalizeMathState(store.get("math"));
 }
 
-function getMathProgress(store) {
-  const fallback = {
-    level: 1,
-    totalStars: 0,
-    roundsCompleted: 0,
-    history: [],
-    weakTypes: {},
-    streakPassCount: 0,
-  };
-  if (!store) return fallback;
-  const raw = store.get("math");
-  if (!raw || typeof raw !== "object") return fallback;
-  return {
-    ...fallback,
-    ...raw,
-    level: clampLevel(raw.level),
-    totalStars: Number(raw.totalStars) || 0,
-    roundsCompleted: Number(raw.roundsCompleted) || 0,
-    history: Array.isArray(raw.history) ? raw.history : [],
-    weakTypes: raw.weakTypes && typeof raw.weakTypes === "object" ? raw.weakTypes : {},
-    streakPassCount: Number(raw.streakPassCount) || 0,
-  };
+function getSettings(store) {
+  if (!store) return { autoLevelUp: true };
+  const s = store.get("settings");
+  return s && typeof s === "object" ? s : { autoLevelUp: true };
 }
 
 function getEncouragementText(correctCount, total) {
@@ -79,10 +73,26 @@ function getEncouragementText(correctCount, total) {
   return "勇敢把 5 題都挑戰完成了！多練習幾次一定會更順手喔！";
 }
 
+function formatShortDate(isoStr) {
+  if (!isoStr) return "剛剛";
+  try {
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return String(isoStr).slice(0, 16);
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mi = String(d.getMinutes()).padStart(2, "0");
+    return `${mm}/${dd} ${hh}:${mi}`;
+  } catch (_) {
+    return String(isoStr).slice(0, 16);
+  }
+}
+
 function createMathSession(container, ctx) {
   const store = getProgressStore(ctx);
   let mounted = true;
-  let view = "level-select"; // "level-select" | "quiz" | "summary"
+  let view = "level-select"; // "level-select" | "quiz" | "summary" | "parent-progress"
+  let returnViewFromParent = "level-select";
   let recommendedLevel = getMathProgress(store).level;
   let selectedLevel = recommendedLevel;
   let currentRound = null;
@@ -105,7 +115,55 @@ function createMathSession(container, ctx) {
       renderQuestion();
     } else if (view === "summary") {
       renderSummary();
+    } else if (view === "parent-progress") {
+      renderParentProgress();
     }
+  }
+
+  function acceptLevelUp(toLevel) {
+    const nextLvl = clampLevel(toLevel);
+    if (store && typeof store.update === "function") {
+      store.update("math", (prev) => applyLevelUp(prev, nextLvl));
+    }
+    recommendedLevel = nextLvl;
+    selectedLevel = nextLvl;
+    if (lastRoundSummary) {
+      lastRoundSummary.levelUpSuggestion = null;
+      lastRoundSummary.upgradedTo = nextLvl;
+    }
+    render();
+  }
+
+  function createLevelUpBanner(suggestion) {
+    if (!suggestion) return null;
+    const banner = document.createElement("div");
+    banner.className = "math-levelup-banner";
+    banner.dataset.testid = "level-up-suggestion";
+
+    const msg = document.createElement("div");
+    msg.className = "math-levelup-text";
+    msg.innerHTML = `<strong>🎉 連續 ${suggestion.streak} 回正確率 ≥ 80%！</strong> 建議升級到 <span>${suggestion.toTitle}</span> 挑戰看看！`;
+
+    const btnGroup = document.createElement("div");
+    btnGroup.className = "math-levelup-actions";
+
+    const acceptBtn = document.createElement("button");
+    acceptBtn.type = "button";
+    acceptBtn.className = "math-levelup-accept-btn";
+    acceptBtn.dataset.testid = "accept-level-up-btn";
+    acceptBtn.textContent = `⬆️ 立即升到 ${suggestion.toCode}`;
+    acceptBtn.addEventListener("click", () => acceptLevelUp(suggestion.toLevel));
+
+    btnGroup.appendChild(acceptBtn);
+    banner.appendChild(msg);
+    banner.appendChild(btnGroup);
+    return banner;
+  }
+
+  function openParentProgress(fromView) {
+    returnViewFromParent = fromView || "level-select";
+    view = "parent-progress";
+    render();
   }
 
   function startRound(level) {
@@ -124,8 +182,11 @@ function createMathSession(container, ctx) {
 
   function renderLevelSelect() {
     const prog = getMathProgress(store);
+    const settings = getSettings(store);
     recommendedLevel = prog.level;
     if (!selectedLevel) selectedLevel = recommendedLevel;
+    const suggestion = getLevelUpSuggestion(prog, settings);
+    const weakList = getWeakTypeSummary(prog);
 
     const shell = document.createElement("div");
     shell.className = "math-level-card-shell";
@@ -140,26 +201,48 @@ function createMathSession(container, ctx) {
     h2.textContent = "🧮 選擇數學練習等級";
     const sub = document.createElement("p");
     sub.className = "math-hero-sub";
-    sub.textContent = "每回剛好 5 題，不用麥克風也能開心算數學！家長可隨時切換等級。";
+    sub.textContent = "每回剛好 5 題，不用麥克風也能開心算數學！系統會自動加強弱項題型。";
     titleBox.appendChild(h2);
     titleBox.appendChild(sub);
 
-    const stats = document.createElement("div");
-    stats.className = "math-stats-strip";
-    stats.innerHTML = `
-      <div class="math-stat-pill">
-        <span class="num" data-testid="math-total-stars">${prog.totalStars}</span>
-        <span class="lbl">數學星星 ⭐</span>
-      </div>
-      <div class="math-stat-pill">
-        <span class="num" data-testid="math-rounds-done">${prog.roundsCompleted}</span>
-        <span class="lbl">完成回合 🎯</span>
-      </div>
-    `;
+    const rightControls = document.createElement("div");
+    rightControls.className = "math-stats-strip";
+
+    const starsPill = document.createElement("div");
+    starsPill.className = "math-stat-pill";
+    starsPill.innerHTML = `<span class="num" data-testid="math-total-stars">${prog.totalStars}</span><span class="lbl">數學星星 ⭐</span>`;
+
+    const roundsPill = document.createElement("div");
+    roundsPill.className = "math-stat-pill";
+    roundsPill.innerHTML = `<span class="num" data-testid="math-rounds-done">${prog.roundsCompleted}</span><span class="lbl">完成回合 🎯</span>`;
+
+    const parentBtn = document.createElement("button");
+    parentBtn.type = "button";
+    parentBtn.className = "math-secondary-btn math-parent-entry-btn";
+    parentBtn.dataset.testid = "math-parent-progress-btn";
+    parentBtn.textContent = "📊 家長進度";
+    parentBtn.addEventListener("click", () => openParentProgress("level-select"));
+
+    rightControls.appendChild(starsPill);
+    rightControls.appendChild(roundsPill);
+    rightControls.appendChild(parentBtn);
 
     hero.appendChild(titleBox);
-    hero.appendChild(stats);
+    hero.appendChild(rightControls);
     shell.appendChild(hero);
+
+    if (suggestion) {
+      shell.appendChild(createLevelUpBanner(suggestion));
+    }
+
+    if (weakList.length > 0) {
+      const weakStrip = document.createElement("div");
+      weakStrip.className = "math-weak-strip";
+      weakStrip.dataset.testid = "math-weak-strip";
+      const topLabels = weakList.slice(0, 3).map((w) => `${w.label}`).join("、");
+      weakStrip.textContent = `💪 系統已記住小弱項（${topLabels}），下一回會自動多練至少 1 題喔！`;
+      shell.appendChild(weakStrip);
+    }
 
     const grid = document.createElement("div");
     grid.className = "math-level-grid";
@@ -243,7 +326,6 @@ function createMathSession(container, ctx) {
     let wrongAttempts = 0;
     let locked = false;
 
-    // Header bar
     const header = document.createElement("div");
     header.className = "math-quiz-header";
 
@@ -284,7 +366,6 @@ function createMathSession(container, ctx) {
     header.appendChild(changeLvlBtn);
     root.appendChild(header);
 
-    // Question card
     const card = document.createElement("div");
     card.className = "math-question-card";
     card.dataset.view = "quiz";
@@ -395,10 +476,6 @@ function createMathSession(container, ctx) {
           btn.classList.add("is-shake");
           playTryAgainSfx();
 
-          // 重試次數上限為 2 次：
-          // 第 1 次答錯 (wrongAttempts=1) -> 可重試（剩 2 次重試）
-          // 第 2 次答錯 (wrongAttempts=2) -> 可重試（剩 1 次重試）
-          // 第 3 次答錯 (wrongAttempts=3 = 重試 2 次仍錯) -> 顯示正解、標記錯題、進入下一題
           if (wrongAttempts > MAX_RETRIES) {
             locked = true;
             optionButtons.forEach((b) => {
@@ -447,19 +524,11 @@ function createMathSession(container, ctx) {
   }
 
   function finishRound() {
-    const total = currentRound.total;
-    const correctCount = results.filter((r) => r.correct).length;
-    const earnedStars = correctCount;
-    const accuracy = total > 0 ? Math.round((correctCount / total) * 100) : 0;
-    const timestamp = new Date().toISOString();
-
-    const roundRecord = {
-      date: timestamp,
+    const settings = getSettings(store);
+    const payload = {
+      date: new Date().toISOString(),
       level: selectedLevel,
-      total,
-      correct: correctCount,
-      accuracy,
-      stars: earnedStars,
+      total: currentRound.total,
       items: results.map((r) => ({
         type: r.type,
         correct: r.correct,
@@ -467,48 +536,51 @@ function createMathSession(container, ctx) {
       })),
     };
 
-    let updatedTotalStars = earnedStars;
+    let outcome;
     if (store && typeof store.update === "function") {
-      const updated = store.update("math", (prev) => {
-        const base =
-          prev && typeof prev === "object"
-            ? prev
-            : { level: selectedLevel, history: [], weakTypes: {}, streakPassCount: 0 };
-        const prevHistory = Array.isArray(base.history) ? base.history : [];
-        const nextTotalStars = (Number(base.totalStars) || 0) + earnedStars;
-        const nextRounds = (Number(base.roundsCompleted) || 0) + 1;
-        return {
-          ...base,
-          level: clampLevel(base.level || selectedLevel),
-          totalStars: nextTotalStars,
-          roundsCompleted: nextRounds,
-          lastPlayed: timestamp,
-          history: [...prevHistory, roundRecord].slice(-50),
-        };
+      let computed = null;
+      store.update("math", (prev) => {
+        computed = recordMathRound(prev, payload, settings);
+        return computed.mathState;
       });
-      updatedTotalStars = Number(updated && updated.totalStars) || earnedStars;
+      outcome = computed;
+    } else {
+      outcome = recordMathRound(null, payload, settings);
     }
+
+    const { mathState, roundRecord, levelUpSuggestion } = outcome;
+    recommendedLevel = mathState.level;
 
     lastRoundSummary = {
       level: selectedLevel,
-      total,
-      correctCount,
-      earnedStars,
-      accuracy,
-      totalStars: updatedTotalStars,
-      encouragement: getEncouragementText(correctCount, total),
+      total: roundRecord.total,
+      correctCount: roundRecord.correct,
+      earnedStars: roundRecord.stars,
+      accuracy: roundRecord.accuracy,
+      totalStars: mathState.totalStars,
+      streakPassCount: mathState.streakPassCount,
+      levelUpSuggestion,
+      upgradedTo: null,
+      encouragement: getEncouragementText(roundRecord.correct, roundRecord.total),
     };
 
     view = "summary";
     render();
     playCelebrationSfx();
     speakMathText(
-      `練習完成！這回合答對 ${correctCount} 題，得到 ${earnedStars} 顆星星！${lastRoundSummary.encouragement}`
+      `練習完成！這回合答對 ${roundRecord.correct} 題，得到 ${roundRecord.stars} 顆星星！${lastRoundSummary.encouragement}`
     );
   }
 
   function renderSummary() {
     const s = lastRoundSummary;
+    // Re-evaluate suggestion dynamically against latest settings (e.g. after toggling autoLevelUp in parent view)
+    const latestProg = getMathProgress(store);
+    const latestSettings = getSettings(store);
+    const activeSuggestion = s.upgradedTo
+      ? null
+      : getLevelUpSuggestion(latestProg, latestSettings);
+
     const card = document.createElement("div");
     card.className = "math-summary-card";
     card.dataset.view = "summary";
@@ -525,12 +597,26 @@ function createMathSession(container, ctx) {
     encourage.className = "math-summary-encourage";
     encourage.textContent = s.encouragement;
 
+    card.appendChild(trophy);
+    card.appendChild(title);
+    card.appendChild(encourage);
+
+    if (s.upgradedTo) {
+      const doneBanner = document.createElement("div");
+      doneBanner.className = "math-upgraded-notice";
+      doneBanner.dataset.testid = "upgraded-notice";
+      doneBanner.textContent = `🎊 太棒了！已經升級到 ${LEVELS[s.upgradedTo].title}，點「再來一回」就能開始新等級！`;
+      card.appendChild(doneBanner);
+    } else if (activeSuggestion) {
+      card.appendChild(createLevelUpBanner(activeSuggestion));
+    }
+
     const stats = document.createElement("div");
     stats.className = "math-summary-stats";
     stats.innerHTML = `
       <div class="math-summary-stat">
         <span class="val" data-testid="summary-correct">${s.correctCount} / ${s.total}</span>
-        <span class="lbl">答對題數 ✅</span>
+        <span class="lbl">答對題數 ✅（${s.accuracy}%）</span>
       </div>
       <div class="math-summary-stat">
         <span class="val" data-testid="summary-stars">+${s.earnedStars} ⭐</span>
@@ -562,6 +648,13 @@ function createMathSession(container, ctx) {
     againBtn.textContent = "🔁 再來一回";
     againBtn.addEventListener("click", () => startRound(selectedLevel));
 
+    const parentBtn = document.createElement("button");
+    parentBtn.type = "button";
+    parentBtn.className = "math-secondary-btn";
+    parentBtn.dataset.testid = "summary-parent-progress-btn";
+    parentBtn.textContent = "📊 家長進度";
+    parentBtn.addEventListener("click", () => openParentProgress("summary"));
+
     const switchBtn = document.createElement("button");
     switchBtn.type = "button";
     switchBtn.className = "math-secondary-btn";
@@ -584,16 +677,191 @@ function createMathSession(container, ctx) {
     });
 
     actions.appendChild(againBtn);
+    actions.appendChild(parentBtn);
     actions.appendChild(switchBtn);
     actions.appendChild(homeBtn);
 
-    card.appendChild(trophy);
-    card.appendChild(title);
-    card.appendChild(encourage);
     card.appendChild(stats);
     card.appendChild(reviewList);
     card.appendChild(actions);
     root.appendChild(card);
+  }
+
+  function renderParentProgress() {
+    const prog = getMathProgress(store);
+    const settings = getSettings(store);
+    const autoEnabled = isAutoLevelUpEnabled(settings);
+    const weakList = getWeakTypeSummary(prog);
+    const recent10 = getRecentHistory(prog, RECENT_HISTORY_LIMIT);
+    const suggestion = getLevelUpSuggestion(prog, settings);
+
+    const shell = document.createElement("div");
+    shell.className = "math-parent-shell";
+    shell.dataset.view = "parent-progress";
+
+    const topBar = document.createElement("div");
+    topBar.className = "math-parent-header";
+
+    const headingWrap = document.createElement("div");
+    const h2 = document.createElement("h2");
+    h2.className = "math-hero-title";
+    h2.textContent = "📊 家長數學進度總覽";
+    const sub = document.createElement("p");
+    sub.className = "math-hero-sub";
+    sub.textContent = "查看 Audrey 目前等級、自動偵測弱項題型與最近 10 回練習成果。";
+    headingWrap.appendChild(h2);
+    headingWrap.appendChild(sub);
+
+    const backBtn = document.createElement("button");
+    backBtn.type = "button";
+    backBtn.className = "math-secondary-btn";
+    backBtn.dataset.testid = "parent-back-btn";
+    backBtn.textContent = "⬅️ 回到數學練習";
+    backBtn.addEventListener("click", () => {
+      view = returnViewFromParent === "summary" && lastRoundSummary ? "summary" : "level-select";
+      render();
+    });
+
+    topBar.appendChild(headingWrap);
+    topBar.appendChild(backBtn);
+    shell.appendChild(topBar);
+
+    if (suggestion) {
+      shell.appendChild(createLevelUpBanner(suggestion));
+    }
+
+    // Overview grid: Level + Streak + Auto Level-Up Switch
+    const overviewGrid = document.createElement("div");
+    overviewGrid.className = "math-parent-overview";
+
+    const levelBox = document.createElement("div");
+    levelBox.className = "math-parent-card";
+    levelBox.innerHTML = `
+      <div class="math-parent-card-label">目前推薦等級</div>
+      <div class="math-parent-card-val" data-testid="parent-current-level">${LEVELS[prog.level].title}</div>
+      <div class="math-parent-card-meta">連勝進度：${Math.min(prog.streakPassCount, LEVEL_UP_STREAK_REQUIRED)} / ${LEVEL_UP_STREAK_REQUIRED} 回正確率 ≥ 80%</div>
+    `;
+
+    const statsBox = document.createElement("div");
+    statsBox.className = "math-parent-card";
+    statsBox.innerHTML = `
+      <div class="math-parent-card-label">累積成果</div>
+      <div class="math-parent-card-val">${prog.totalStars} ⭐・${prog.roundsCompleted} 回</div>
+      <div class="math-parent-card-meta">每回固定 5 題，已記錄 ${prog.history.length} 筆歷史</div>
+    `;
+
+    const toggleBox = document.createElement("div");
+    toggleBox.className = "math-parent-card math-toggle-card";
+    const toggleLabel = document.createElement("div");
+    toggleLabel.className = "math-parent-card-label";
+    toggleLabel.textContent = "自動升級建議設定";
+
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "math-switch-btn " + (autoEnabled ? "is-on" : "is-off");
+    toggleBtn.setAttribute("role", "switch");
+    toggleBtn.setAttribute("aria-checked", autoEnabled ? "true" : "false");
+    toggleBtn.dataset.testid = "toggle-auto-levelup-btn";
+    toggleBtn.textContent = autoEnabled ? "✅ 自動升級建議：開啟" : "⏸️ 自動升級建議：關閉";
+    toggleBtn.addEventListener("click", () => {
+      const nextVal = !isAutoLevelUpEnabled(getSettings(store));
+      if (store && typeof store.set === "function") {
+        store.set("settings.autoLevelUp", nextVal);
+      }
+      render();
+    });
+
+    const toggleDesc = document.createElement("div");
+    toggleDesc.className = "math-parent-card-meta";
+    toggleDesc.textContent = "連續 3 回正確率 ≥ 80% 時顯示升級提示。";
+
+    toggleBox.appendChild(toggleLabel);
+    toggleBox.appendChild(toggleBtn);
+    toggleBox.appendChild(toggleDesc);
+
+    overviewGrid.appendChild(levelBox);
+    overviewGrid.appendChild(statsBox);
+    overviewGrid.appendChild(toggleBox);
+    shell.appendChild(overviewGrid);
+
+    // Weak types section
+    const weakSection = document.createElement("div");
+    weakSection.className = "math-parent-section";
+    const weakTitle = document.createElement("h3");
+    weakTitle.className = "math-parent-section-title";
+    weakTitle.textContent = "🎯 弱項題型追蹤（下一回自動加權 +1 題）";
+    weakSection.appendChild(weakTitle);
+
+    const weakWrap = document.createElement("div");
+    weakWrap.className = "math-weak-badges";
+    weakWrap.dataset.testid = "parent-weak-types";
+    if (weakList.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "math-empty-note";
+      empty.textContent = "目前各題型表現都很均衡，沒有明顯弱項喔！✨";
+      weakWrap.appendChild(empty);
+    } else {
+      weakList.forEach((w) => {
+        const chip = document.createElement("span");
+        chip.className = "math-weak-chip";
+        chip.dataset.weakType = w.type;
+        chip.textContent = `${w.label}（加強權重 ${w.weight}）`;
+        weakWrap.appendChild(chip);
+      });
+    }
+    weakSection.appendChild(weakWrap);
+    shell.appendChild(weakSection);
+
+    // Recent 10 rounds section
+    const histSection = document.createElement("div");
+    histSection.className = "math-parent-section";
+    const histTitle = document.createElement("h3");
+    histTitle.className = "math-parent-section-title";
+    histTitle.textContent = `📝 最近 ${RECENT_HISTORY_LIMIT} 回練習結果（顯示 ${recent10.length} / 共 ${prog.history.length} 回）`;
+    histSection.appendChild(histTitle);
+
+    if (recent10.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "math-empty-note";
+      empty.textContent = "還沒有完成任何數學練習喔！完成第一回 5 題後就會出現在這裡。";
+      histSection.appendChild(empty);
+    } else {
+      const tableWrap = document.createElement("div");
+      tableWrap.className = "math-history-list";
+      tableWrap.dataset.testid = "parent-recent-history";
+
+      recent10.forEach((rec, idx) => {
+        const row = document.createElement("div");
+        row.className = "math-history-row";
+        row.dataset.historyIndex = String(idx);
+
+        const wrongNames = Array.isArray(rec.wrongTypes) && rec.wrongTypes.length > 0
+          ? rec.wrongTypes.map((t) => TYPE_LABELS[t] || t).join("、")
+          : Array.isArray(rec.items)
+            ? Array.from(
+                new Set(
+                  rec.items
+                    .filter((it) => !it.correct || (it.retries || 0) > 0)
+                    .map((it) => TYPE_LABELS[it.type] || it.type)
+                )
+              ).join("、")
+            : "";
+
+        const passBadge = rec.accuracy >= 80 ? "pass" : "practice";
+        row.innerHTML = `
+          <span class="hist-date">${formatShortDate(rec.date)}</span>
+          <span class="hist-level">L${rec.level}</span>
+          <span class="hist-score ${passBadge}">${rec.correct} / ${rec.total} 題（${rec.accuracy}%）</span>
+          <span class="hist-stars">+${rec.stars ?? rec.correct} ⭐</span>
+          <span class="hist-note">${wrongNames ? `需加強：${wrongNames}` : "全題順暢 ✨"}</span>
+        `;
+        tableWrap.appendChild(row);
+      });
+      histSection.appendChild(tableWrap);
+    }
+    shell.appendChild(histSection);
+
+    root.appendChild(shell);
   }
 
   render();
