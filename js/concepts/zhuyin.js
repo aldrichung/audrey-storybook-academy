@@ -145,8 +145,23 @@ const PHRASE_OVERRIDES = {
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 
+const GRAPHEME_SEGMENTER =
+  typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter("zh-Hant", { granularity: "grapheme" })
+    : null;
+
+function nextGrapheme(str, index) {
+  if (GRAPHEME_SEGMENTER) {
+    for (const seg of GRAPHEME_SEGMENTER.segment(str.slice(index))) {
+      return seg.segment;
+    }
+  }
+  const cp = str.codePointAt(index);
+  return cp == null ? "" : String.fromCodePoint(cp);
+}
+
 /**
- * 將任意中文短語轉為逐字 { c, z } 陣列（非國字 z 為空字串）
+ * 將任意中文短語轉為逐字 { c, z } 陣列（非國字 z 為空字串；完整保留 Emoji 與複合字元）
  */
 export function textToChars(text) {
   const str = String(text ?? "");
@@ -166,13 +181,14 @@ export function textToChars(text) {
     }
     if (matched) continue;
 
-    const ch = str[i];
-    if (CJK_RE.test(ch)) {
+    const ch = nextGrapheme(str, i);
+    if (!ch) break;
+    if (ch.length === 1 && CJK_RE.test(ch)) {
       result.push({ c: ch, z: CHAR_ZHUYIN[ch] || "" });
     } else {
       result.push({ c: ch, z: "" });
     }
-    i += 1;
+    i += ch.length;
   }
   return result;
 }
