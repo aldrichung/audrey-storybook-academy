@@ -22,6 +22,64 @@
   color: var(--ink, #3e2b24);
 }
 
+/* 共用右側直排注音樣式微調（重用 style.css .zy-* 與 body.hide-zhuyin） */
+.narrative-root .cp-zhuyin-line {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 5px;
+}
+
+.narrative-root .zy-unit {
+  padding: 1px 1px;
+  cursor: inherit;
+  border-radius: 0;
+  transition: none;
+}
+
+.narrative-root .zy-unit:hover {
+  background: transparent;
+}
+
+.narrative-root .zy-char {
+  font-size: 1em;
+  font-weight: inherit;
+  line-height: 1.12;
+  color: inherit;
+}
+
+.narrative-root .zy-punct {
+  font-size: 0.92em;
+  font-weight: inherit;
+  color: inherit;
+  margin: 0 1px;
+  white-space: pre;
+}
+
+.narrative-root .zy-bpmf {
+  margin-left: 0.08em;
+  min-width: 0;
+}
+
+.narrative-root .zy-stack {
+  font-size: max(0.42em, 0.68rem);
+}
+
+.narrative-root .zy-neutral {
+  font-size: 0.94em;
+}
+
+.narrative-root .zy-tone {
+  font-size: max(0.46em, 0.72rem);
+  margin-left: 0.04em;
+}
+
+.narrative-root .nr-btn-primary,
+.narrative-root .nr-btn-success,
+.narrative-root .nr-btn-step5 {
+  --zhuyin: #fff6c2;
+}
+
 /* 通用按鈕（>= 48px 觸控目標） */
 .nr-btn {
   min-height: 48px;

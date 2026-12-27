@@ -33,9 +33,41 @@ import {
   testGeminiConnection,
 } from "./gemini-scorer.js";
 import { createNarrativeRecorder } from "./recorder.js";
+import { renderZhuyinText } from "../concepts/zhuyin.js";
 
 const CSS_LINK_ID = "narrative-module-css";
-const CSS_HREF = "js/narrative/narrative.css?v=20261225-3";
+const CSS_HREF = "js/narrative/narrative.css?v=20261227-1";
+
+const NR_CJK_RE = /[\u4e00-\u9fff]/;
+const NR_ZHUYIN_SKIP_SELECTOR =
+  ".zy-unit, .cp-zhuyin-line, .nr-credit-note, .nr-settings-card, input, textarea, select, code, pre, [data-no-zhuyin='true']";
+
+/**
+ * 將看圖說故事容器內所有兒童可見中文文字節點轉為共用右側直排注音 (.zy-unit)
+ */
+function applyZhuyinTree(container) {
+  if (!container || typeof document === "undefined") return;
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  const targets = [];
+  let node;
+  while ((node = walker.nextNode())) {
+    const val = node.nodeValue || "";
+    if (!NR_CJK_RE.test(val)) continue;
+    const parent = node.parentElement;
+    if (!parent || parent.closest(NR_ZHUYIN_SKIP_SELECTOR)) continue;
+    targets.push(node);
+  }
+  for (const textNode of targets) {
+    const parent = textNode.parentElement;
+    if (!parent) continue;
+    const raw = textNode.nodeValue || "";
+    if (!parent.dataset.plainText) {
+      parent.dataset.plainText = parent.textContent || raw;
+    }
+    const zyEl = renderZhuyinText(raw);
+    parent.replaceChild(zyEl, textNode);
+  }
+}
 
 function ensureStylesheet() {
   if (typeof document === "undefined") return;
@@ -406,6 +438,7 @@ function createNarrativeController() {
     }
 
     root.appendChild(grid);
+    applyZhuyinTree(root);
     rootContainer.appendChild(root);
   }
 
@@ -762,7 +795,7 @@ function createNarrativeController() {
     const sHead = document.createElement("div");
     sHead.className = "nr-scene-heading";
     const sTitle = document.createElement("h2");
-    sTitle.textContent = `🖼️ ${scene.title}`;
+    sTitle.append("🖼️ ", renderZhuyinText(scene.title, scene.titleChars || null));
     const passPill = document.createElement("span");
     passPill.className = "nr-stat-badge is-pass";
     passPill.textContent =
@@ -804,6 +837,7 @@ function createNarrativeController() {
     spread.appendChild(leftPane);
     spread.appendChild(rightPane);
     root.appendChild(spread);
+    applyZhuyinTree(root);
     rootContainer.appendChild(root);
   }
 

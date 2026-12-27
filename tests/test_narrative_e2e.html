@@ -145,7 +145,19 @@
         assert(card.dataset.sceneStep === "1" && card.dataset.scenePasses === "0", "initial step=1 passes=0");
 
         const layoutInfo = checkTabletLayout(doc, win, "Scene list");
-        return layoutInfo;
+        // Verify right-side zhuyin (.zy-unit) rendered & toggleZhuyinBtn works
+        const zyUnits = Array.from(doc.querySelectorAll("#modeHost .narrative-root .zy-unit"));
+        assert(zyUnits.length > 20, `Scene list should render .zy-unit right-side zhuyin (found ${zyUnits.length})`);
+        const sampleUnit = zyUnits.find((u) => u.offsetParent !== null && u.querySelector(".zy-char") && u.querySelector(".zy-bpmf"));
+        assert(Boolean(sampleUnit), "visible .zy-unit missing in Scene list");
+        const chRect = sampleUnit.querySelector(".zy-char").getBoundingClientRect();
+        const bpRect = sampleUnit.querySelector(".zy-bpmf").getBoundingClientRect();
+        assert(bpRect.left >= chRect.right - 2, "Scene list zhuyin must be to the right of char");
+        doc.getElementById("toggleZhuyinBtn").click();
+        assert(win.getComputedStyle(sampleUnit.querySelector(".zy-bpmf")).display === "none", "hide-zhuyin should hide narrative .zy-bpmf");
+        doc.getElementById("toggleZhuyinBtn").click();
+        assert(win.getComputedStyle(sampleUnit.querySelector(".zy-bpmf")).display !== "none", "toggleZhuyinBtn should restore narrative .zy-bpmf");
+        return { ...layoutInfo, zyUnitCount: zyUnits.length };
       });
 
       await step("E2E: Step 1 (q1 multiple choice) completes all questions and persists step=2", async () => {
@@ -216,8 +228,9 @@
 
         const hint = doc.querySelector('#modeHost [data-feedback-kind="hint"]');
         assert(Boolean(hint), "hint expected on wrong block order");
-        assert(hint.textContent.includes("想一想：先說誰？"), `expected '想一想：先說誰？', got: ${hint.textContent}`);
-        assert(!hint.textContent.includes("錯"), "Step 3 hint must not contain 錯");
+        const hintPlain = hint.dataset.plainText || hint.querySelector(".cp-zhuyin-line")?.dataset.plainText || hint.textContent;
+        assert(hintPlain.includes("想一想：先說誰？"), `expected '想一想：先說誰？', got: ${hintPlain}`);
+        assert(!hintPlain.includes("錯"), "Step 3 hint must not contain 錯");
 
         // Reset and place in right order: who -> where -> what
         doc.querySelector('#modeHost [data-action="reset-step3"]').click();
