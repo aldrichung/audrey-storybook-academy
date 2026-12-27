@@ -19,7 +19,7 @@
       upgradeConceptState,
       getDaysSince,
     } from "../js/concepts/store.js";
-    import { renderZhuyinText, renderRubyText } from "../js/concepts/zhuyin.js";
+    import { textToChars, renderZhuyinText, renderRubyText } from "../js/concepts/zhuyin.js";
 
     const checks = [];
     const uncaughtErrors = [];
@@ -149,6 +149,17 @@
         assert(zyEl.querySelectorAll(".zy-unit").length === 5, "5 Chinese chars should have 5 .zy-unit");
         assert(zyEl.querySelectorAll("ruby").length === 0, "should not render <ruby>");
         assert(renderRubyText("夕陽").querySelectorAll(".zy-unit").length === 2, "renderRubyText alias should reuse .zy-unit");
+
+        // Verify Emoji & compound grapheme clusters are not split into lone surrogates
+        const emojiItems = textToChars("太棒了🎉❤️👨‍👩‍👧什麼");
+        const emojiChars = emojiItems.map((it) => it.c);
+        assert(emojiChars.includes("🎉"), "🎉 emoji should stay intact as one item");
+        assert(emojiChars.includes("❤️"), "❤️ variation-selector emoji should stay intact");
+        assert(emojiChars.includes("👨‍👩‍👧"), "👨‍👩‍👧 ZWJ compound emoji should stay intact");
+        assert(emojiItems.find((it) => it.c === "什")?.z === "ㄕㄜˊ", "PHRASE_OVERRIDES after emoji should still match");
+        const emojiEl = renderZhuyinText("太棒了🎉！");
+        assert(emojiEl.textContent.includes("🎉") && !emojiEl.textContent.includes("\uFFFD"), "rendered DOM should preserve 🎉 without replacement char");
+        assert(!/[\uD800-\uDFFF]/.test(emojiItems.filter((it) => it.c.length === 1).map((it) => it.c).join("")), "no lone UTF-16 surrogates");
 
         // Verify all 5 tones (1st, 2nd, 3rd, 4th, neutral leading ˙ㄉㄜ & trailing ㄉㄜ˙)
         const { parseZhuyin, buildZhuyinEl } = window.AudreyZhuyin;
