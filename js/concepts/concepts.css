@@ -15,7 +15,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  row-gap: 4px;
+  row-gap: 6px;
 }
 
 .concepts-root .zy-unit {
@@ -50,15 +50,15 @@
 }
 
 .concepts-root .zy-stack {
-  font-size: max(0.38em, 0.56rem);
+  font-size: max(0.42em, 0.68rem);
 }
 
 .concepts-root .zy-neutral {
-  font-size: 0.92em;
+  font-size: 0.94em;
 }
 
 .concepts-root .zy-tone {
-  font-size: max(0.42em, 0.6rem);
+  font-size: max(0.46em, 0.72rem);
   margin-left: 0.04em;
 }
 
@@ -66,12 +66,12 @@
 .cp-btn {
   min-height: 48px;
   min-width: 48px;
-  padding: 8px 14px;
+  padding: 9px 16px;
   border-radius: 16px;
   border: 2px solid #e7d4c0;
   background: #ffffff;
   color: var(--ink, #3e2b24);
-  font-size: 0.98rem;
+  font-size: 1.12rem;
   font-weight: 800;
   cursor: pointer;
   display: inline-flex;
@@ -141,13 +141,13 @@
 
 .cp-hero-title {
   margin: 0 0 6px;
-  font-size: 1.6rem;
+  font-size: 1.85rem;
   font-weight: 900;
 }
 
 .cp-hero-sub {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1.22rem;
   font-weight: 700;
   color: var(--ink-soft, #755b50);
 }
@@ -167,11 +167,11 @@
   align-items: center;
   gap: 6px;
   font-weight: 800;
-  font-size: 0.98rem;
+  font-size: 1.1rem;
 }
 
 .cp-stat-num {
-  font-size: 1.25rem;
+  font-size: 1.38rem;
   color: var(--sky-dark, #4393e0);
 }
 
@@ -197,14 +197,14 @@
 
 .cp-review-title {
   margin: 0;
-  font-size: 1.32rem;
+  font-size: 1.5rem;
   font-weight: 900;
   color: #8c4706;
 }
 
 .cp-review-sub {
   margin: 4px 0 0;
-  font-size: 1rem;
+  font-size: 1.16rem;
   font-weight: 700;
   color: #7b4e23;
 }
@@ -225,7 +225,7 @@
   align-items: center;
   gap: 10px;
   cursor: pointer;
-  font-size: 1.05rem;
+  font-size: 1.2rem;
   font-weight: 800;
   color: var(--ink, #3e2b24);
 }
@@ -249,7 +249,7 @@
   border: 2px solid #e6d5c3;
   background: #ffffff;
   color: var(--ink, #3e2b24);
-  font-size: 1rem;
+  font-size: 1.12rem;
   font-weight: 800;
   cursor: pointer;
   display: inline-flex;
@@ -318,7 +318,7 @@
 }
 
 .cp-card-word {
-  font-size: 1.45rem;
+  font-size: 1.68rem;
   font-weight: 900;
 }
 
@@ -334,7 +334,7 @@
   gap: 4px;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 0.9rem;
+  font-size: 1rem;
   font-weight: 800;
   border: 2px solid transparent;
 }
@@ -394,6 +394,19 @@
   padding: 10px 14px;
 }
 
+.cp-player-bar .cp-btn {
+  font-size: 0.96rem;
+  padding: 6px 12px;
+}
+
+.cp-player-bar .zy-stack {
+  font-size: max(0.38em, 0.56rem);
+}
+
+.cp-player-bar .zy-tone {
+  font-size: max(0.42em, 0.6rem);
+}
+
 .cp-steps {
   display: flex;
   flex-wrap: wrap;
@@ -402,7 +415,7 @@
 
 .cp-step-pill {
   min-height: 48px;
-  padding: 6px 11px;
+  padding: 6px 10px;
   border-radius: 999px;
   border: 2px solid #e7d6c5;
   background: #fdf8f2;
@@ -454,13 +467,13 @@
 
 .cp-step-title {
   margin: 0;
-  font-size: 1.42rem;
+  font-size: 1.68rem;
   font-weight: 900;
 }
 
 .cp-step-instruction {
-  margin: 4px 0 0;
-  font-size: 1.08rem;
+  margin: 6px 0 0;
+  font-size: 1.28rem;
   font-weight: 700;
   color: var(--ink-soft, #755b50);
 }
@@ -539,8 +552,8 @@
   background: #fff9f0;
   border: 2px solid #f3dfc8;
   border-radius: 14px;
-  padding: 10px 14px;
-  font-size: 1.12rem;
+  padding: 12px 16px;
+  font-size: 1.32rem;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -556,7 +569,7 @@
 }
 
 .cp-photo-counter {
-  font-size: 1rem;
+  font-size: 1.12rem;
   font-weight: 800;
   color: var(--ink-soft, #755b50);
 }
@@ -599,7 +612,7 @@
 }
 
 .cp-word-big {
-  font-size: 2.3rem;
+  font-size: 2.65rem;
   font-weight: 900;
 }
 
@@ -607,10 +620,10 @@
   background: #fffaf2;
   border: 2.5px solid #f4ddc2;
   border-radius: 20px;
-  padding: 16px 18px;
-  font-size: 1.32rem;
+  padding: 18px 20px;
+  font-size: 1.56rem;
   font-weight: 800;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 /* Step 2 & Step 3: 圖片選擇格 */
@@ -618,8 +631,8 @@
   background: #fff7e3;
   border: 2.5px solid #f5cf78;
   border-radius: 16px;
-  padding: 12px 16px;
-  font-size: 1.12rem;
+  padding: 14px 18px;
+  font-size: 1.32rem;
   font-weight: 800;
 }
 
@@ -680,7 +693,7 @@
 }
 
 .cp-choice-label {
-  font-size: 1.15rem;
+  font-size: 1.36rem;
   font-weight: 900;
   text-align: center;
 }
@@ -713,13 +726,13 @@
 
 .cp-sentence-btn {
   flex: 1;
-  min-height: 60px;
-  padding: 12px 16px;
+  min-height: 64px;
+  padding: 14px 18px;
   border-radius: 18px;
   border: 3px solid #ecd9c6;
   background: #ffffff;
   color: var(--ink, #3e2b24);
-  font-size: 1.24rem;
+  font-size: 1.46rem;
   font-weight: 800;
   text-align: left;
   cursor: pointer;
@@ -748,7 +761,7 @@
 .cp-feedback {
   border-radius: 18px;
   padding: 14px 18px;
-  font-size: 1.14rem;
+  font-size: 1.34rem;
   font-weight: 800;
   border: 2.5px solid transparent;
 }
@@ -784,7 +797,7 @@
 
 .cp-celebration-title {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 1.75rem;
   font-weight: 900;
   color: #1b6b5a;
 }
