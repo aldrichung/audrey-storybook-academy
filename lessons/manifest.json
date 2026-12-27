@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-25T12:13:39+08:00",
+  "updatedAt": "2026-12-27T12:19:36+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -437,6 +437,46 @@
       ],
       "coverImage": "lessons/2026-12-25-math-pipi-pottery/assets/page1.jpg",
       "dataFile": "lessons/2026-12-25-math-pipi-pottery/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-27-zhuyin-meimei-jam-house",
+      "date": "2026-12-27",
+      "subject": "zhuyin",
+      "title": "小羊駝莓莓的草莓果醬屋",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🦙 ㄅㄆㄇ注音課",
+      "theme": "手作草莓果醬屋",
+      "mainCharacter": "小羊駝莓莓",
+      "setting": "木頭窗台灑滿暖陽的可愛草莓果醬小屋",
+      "focusTags": [
+        "ㄝ",
+        "ㄞ",
+        "ㄟ",
+        "點數 14"
+      ],
+      "coverImage": "lessons/2026-12-27-zhuyin-meimei-jam-house/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-27-zhuyin-meimei-jam-house/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-27-math-lizi-star-bookstore",
+      "date": "2026-12-27",
+      "subject": "math",
+      "title": "小松鼠栗子的星星書店",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🐿️ 趣味數學課",
+      "theme": "森林星星書店",
+      "mainCharacter": "小松鼠栗子",
+      "setting": "掛著暖黃串燈與圓窗的原木森林書店",
+      "focusTags": [
+        "空間位置",
+        "加法 13+5",
+        "減法 19-4",
+        "ABC規律"
+      ],
+      "coverImage": "lessons/2026-12-27-math-lizi-star-bookstore/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-27-math-lizi-star-bookstore/lesson.json",
       "pageCount": 4
     }
   ]
