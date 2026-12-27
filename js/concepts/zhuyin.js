@@ -1,4 +1,4 @@
-// 概念小卡共用台灣教育部標準注音 (<ruby>) 渲染器
+// 概念小卡注音渲染器 — 重用共用台灣直排右側注音工具（js/zhuyin.js + style.css .zy-*）
 // 同時支援 JSON 提供的逐字 chars 陣列與介面說明文字自動注音
 
 const CHAR_ZHUYIN = {
@@ -178,14 +178,25 @@ export function textToChars(text) {
 }
 
 /**
- * 依據逐字 chars 陣列建立帶 <ruby> 注音的 DOM 節點
+ * 取得共用右側注音渲染工具（window.AudreyZhuyin）
+ */
+function getSharedZhuyin() {
+  const api = typeof globalThis !== "undefined" ? globalThis.AudreyZhuyin : null;
+  if (!api || typeof api.buildZhuyinEl !== "function") {
+    throw new Error("AudreyZhuyin shared module (js/zhuyin.js) is not loaded");
+  }
+  return api;
+}
+
+/**
+ * 依據逐字 chars 陣列建立重用 .zy-* 右側直排注音的 DOM 節點
  * @param {Array<{c: string, z: string}>} chars
  * @param {{ className?: string, plainText?: string }} [options]
  * @returns {HTMLSpanElement}
  */
-export function renderRubyFromChars(chars, options = {}) {
+export function renderZhuyinFromChars(chars, options = {}) {
   const wrap = document.createElement("span");
-  wrap.className = options.className ? `cp-ruby-line ${options.className}` : "cp-ruby-line";
+  wrap.className = options.className ? `cp-zhuyin-line ${options.className}` : "cp-zhuyin-line";
   const items = Array.isArray(chars) ? chars : [];
   const plain = options.plainText ?? items.map((item) => item?.c || "").join("");
   if (plain) {
@@ -193,61 +204,44 @@ export function renderRubyFromChars(chars, options = {}) {
     wrap.setAttribute("aria-label", plain);
   }
 
-  for (const item of items) {
-    if (!item || typeof item.c !== "string") continue;
-    const z = typeof item.z === "string" ? item.z.trim() : "";
-    if (z) {
-      const ruby = document.createElement("ruby");
-      ruby.className = "cp-ruby";
-      ruby.appendChild(document.createTextNode(item.c));
-      const rt = document.createElement("rt");
-      rt.className = "cp-rt";
-      rt.textContent = z;
-      ruby.appendChild(rt);
-      wrap.appendChild(ruby);
-    } else {
-      const span = document.createElement("span");
-      span.className = "cp-plain-char";
-      span.textContent = item.c;
-      wrap.appendChild(span);
-    }
-  }
+  appendItemsTo(wrap, items, 0);
   return wrap;
 }
 
 /**
- * 優先使用外部提供的逐字 chars，否則以內建字典轉為 <ruby> 注音 DOM
+ * 優先使用外部提供的逐字 chars，否則以內建字典轉為 .zy-* 右側注音 DOM
  * @param {string} text
  * @param {Array<{c: string, z: string}>|null} [chars]
  * @param {{ className?: string }} [options]
  * @returns {HTMLSpanElement}
  */
-export function renderRubyText(text, chars = null, options = {}) {
+export function renderZhuyinText(text, chars = null, options = {}) {
   if (Array.isArray(chars) && chars.length > 0) {
-    return renderRubyFromChars(chars, { ...options, plainText: String(text ?? "") });
+    return renderZhuyinFromChars(chars, { ...options, plainText: String(text ?? "") });
   }
   const computed = textToChars(text);
-  return renderRubyFromChars(computed, { ...options, plainText: String(text ?? "") });
+  return renderZhuyinFromChars(computed, { ...options, plainText: String(text ?? "") });
 }
 
 /**
  * 將數個片段（純文字或 { text, chars } 物件）組合為單一注音容器
  */
-export function renderRubyParts(parts, options = {}) {
+export function renderZhuyinParts(parts, options = {}) {
   const wrap = document.createElement("span");
-  wrap.className = options.className ? `cp-ruby-line ${options.className}` : "cp-ruby-line";
+  wrap.className = options.className ? `cp-zhuyin-line ${options.className}` : "cp-zhuyin-line";
   let plain = "";
+  let charIndex = 0;
   for (const part of parts) {
     if (part == null) continue;
     if (typeof part === "string") {
       plain += part;
       const items = textToChars(part);
-      appendItemsTo(wrap, items);
+      charIndex = appendItemsTo(wrap, items, charIndex);
     } else if (typeof part === "object") {
       const t = String(part.text ?? "");
       plain += t;
       const items = Array.isArray(part.chars) && part.chars.length > 0 ? part.chars : textToChars(t);
-      appendItemsTo(wrap, items);
+      charIndex = appendItemsTo(wrap, items, charIndex);
     }
   }
   if (plain) {
@@ -257,27 +251,21 @@ export function renderRubyParts(parts, options = {}) {
   return wrap;
 }
 
-function appendItemsTo(container, items) {
+function appendItemsTo(container, items, startIdx = 0) {
+  const { appendZhuyinEl } = getSharedZhuyin();
+  let idx = startIdx;
   for (const item of items) {
     if (!item || typeof item.c !== "string") continue;
-    const z = typeof item.z === "string" ? item.z.trim() : "";
-    if (z) {
-      const ruby = document.createElement("ruby");
-      ruby.className = "cp-ruby";
-      ruby.appendChild(document.createTextNode(item.c));
-      const rt = document.createElement("rt");
-      rt.className = "cp-rt";
-      rt.textContent = z;
-      ruby.appendChild(rt);
-      container.appendChild(ruby);
-    } else {
-      const span = document.createElement("span");
-      span.className = "cp-plain-char";
-      span.textContent = item.c;
-      container.appendChild(span);
-    }
+    appendZhuyinEl(container, item, idx);
+    idx += 1;
   }
+  return idx;
 }
+
+// 向下相容別名（內部皆使用 buildZhuyinEl + .zy-* 右側注音）
+export const renderRubyFromChars = renderZhuyinFromChars;
+export const renderRubyText = renderZhuyinText;
+export const renderRubyParts = renderZhuyinParts;
 
 export function getCharZhuyinDict() {
   return { ...CHAR_ZHUYIN };

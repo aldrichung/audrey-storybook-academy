@@ -11,6 +11,7 @@
 <body>
   <iframe id="appFrame" width="1024" height="768"></iframe>
   <pre id="conceptsTestOutput">Running...</pre>
+  <script src="../js/zhuyin.js"></script>
   <script type="module">
     import {
       isConceptDueForReview,
@@ -18,7 +19,7 @@
       upgradeConceptState,
       getDaysSince,
     } from "../js/concepts/store.js";
-    import { renderRubyText } from "../js/concepts/zhuyin.js";
+    import { renderZhuyinText, renderRubyText } from "../js/concepts/zhuyin.js";
 
     const checks = [];
     const uncaughtErrors = [];
@@ -62,16 +63,42 @@
       return { buttonCount: buttons.length, scrollWidth: doc.documentElement.scrollWidth };
     }
 
-    function checkAllUiChineseHasRuby(doc, label) {
-      // 檢查所有 .cp-ruby-line 中的中文國字是否皆位於 <ruby> 內且有非空 <rt>
+    function checkAllUiChineseHasRightZhuyin(doc, win, label) {
+      // 檢查所有可見國字皆重用 .zy-unit（右側注音）且無任何舊版 ruby.cp-ruby / .cp-rt
       const root = doc.querySelector("#modeHost .concepts-root");
       assert(Boolean(root), `${label}: .concepts-root missing`);
-      const rubies = Array.from(root.querySelectorAll("ruby.cp-ruby"));
-      assert(rubies.length > 0, `${label}: no <ruby> elements rendered`);
-      for (const rb of rubies) {
-        const rt = rb.querySelector("rt");
-        assert(rt && rt.textContent.trim().length > 0, `${label}: empty <rt> in ruby ${rb.textContent}`);
+      const legacyRubies = root.querySelectorAll("ruby.cp-ruby, .cp-rt, ruby");
+      assert(legacyRubies.length === 0, `${label}: legacy <ruby>/cp-ruby/cp-rt must be removed (found ${legacyRubies.length})`);
+
+      const units = Array.from(root.querySelectorAll(".zy-unit"));
+      assert(units.length > 0, `${label}: no .zy-unit elements rendered`);
+      let geometryChecked = 0;
+      for (const unit of units) {
+        const ch = unit.querySelector(".zy-char");
+        const bpmf = unit.querySelector(".zy-bpmf");
+        const stack = unit.querySelector(".zy-stack");
+        assert(ch && ch.textContent.trim().length > 0, `${label}: missing .zy-char`);
+        assert(bpmf && stack && stack.textContent.trim().length > 0, `${label}: empty .zy-bpmf/.zy-stack in ${unit.textContent}`);
+
+        // 幾何驗證：注音 (.zy-bpmf) 必在國字 (.zy-char) 右側，而非上方
+        if (unit.offsetParent !== null && !doc.body.classList.contains("hide-zhuyin")) {
+          const chRect = ch.getBoundingClientRect();
+          const bpRect = bpmf.getBoundingClientRect();
+          if (chRect.width > 0 && bpRect.width > 0) {
+            assert(
+              bpRect.left >= chRect.right - 2,
+              `${label}: zhuyin for "${ch.textContent}" is not to the right (char right=${chRect.right.toFixed(1)}, bpmf left=${bpRect.left.toFixed(1)})`
+            );
+            assert(
+              bpRect.bottom > chRect.top && bpRect.top < chRect.bottom,
+              `${label}: zhuyin for "${ch.textContent}" is not vertically aligned beside char`
+            );
+            geometryChecked += 1;
+          }
+        }
       }
+      assert(geometryChecked > 0, `${label}: expected visible .zy-unit geometry checks`);
+
       // 檢查不在 .cp-photo-credit / .cp-photo-license / .cp-choice-meta 的可見文字節點沒有裸露國字
       const cjkRe = /[\u4e00-\u9fff]/;
       const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -82,12 +109,12 @@
         if (!text || !cjkRe.test(text)) continue;
         const parent = node.parentElement;
         if (!parent) continue;
-        if (parent.closest("ruby.cp-ruby")) continue;
+        if (parent.closest(".zy-unit")) continue;
         if (parent.closest(".cp-photo-credit, .cp-photo-license, .cp-choice-meta")) continue;
         bareChars.push(`${parent.className}:${text}`);
       }
-      assert(bareChars.length === 0, `${label}: bare CJK text without <ruby>: ${bareChars.join(" | ")}`);
-      return { rubyCount: rubies.length };
+      assert(bareChars.length === 0, `${label}: bare CJK text without .zy-unit: ${bareChars.join(" | ")}`);
+      return { zyUnitCount: units.length, geometryChecked };
     }
 
     try {
@@ -118,8 +145,31 @@
         assert(resolveConceptAsset("sunset", "assets/1.png") === "concepts/sunset/assets/1.png");
         assert(resolveConceptAsset("sunset", "../secret.png") === "", "path traversal must be blocked");
 
-        const rubyEl = renderRubyText("認識新事物！");
-        assert(rubyEl.querySelectorAll("ruby").length === 5, "5 Chinese chars should have 5 <ruby>");
+        const zyEl = renderZhuyinText("認識新事物！");
+        assert(zyEl.querySelectorAll(".zy-unit").length === 5, "5 Chinese chars should have 5 .zy-unit");
+        assert(zyEl.querySelectorAll("ruby").length === 0, "should not render <ruby>");
+        assert(renderRubyText("夕陽").querySelectorAll(".zy-unit").length === 2, "renderRubyText alias should reuse .zy-unit");
+
+        // Verify all 5 tones (1st, 2nd, 3rd, 4th, neutral leading ˙ㄉㄜ & trailing ㄉㄜ˙)
+        const { parseZhuyin, buildZhuyinEl } = window.AudreyZhuyin;
+        const t1 = parseZhuyin("ㄊㄧㄢ");
+        assert(!t1.neutral && t1.tone === "" && t1.symbols.join("") === "ㄊㄧㄢ", "1st tone parse");
+        const t2 = parseZhuyin("ㄧㄤˊ");
+        assert(!t2.neutral && t2.tone === "ˊ" && t2.symbols.join("") === "ㄧㄤ", "2nd tone parse");
+        const t3 = parseZhuyin("ㄒㄧㄠˇ");
+        assert(!t3.neutral && t3.tone === "ˇ" && t3.symbols.join("") === "ㄒㄧㄠ", "3rd tone parse");
+        const t4 = parseZhuyin("ㄒㄧˋ");
+        assert(!t4.neutral && t4.tone === "ˋ" && t4.symbols.join("") === "ㄒㄧ", "4th tone parse");
+        const tnLead = parseZhuyin("˙ㄉㄜ");
+        const tnTrail = parseZhuyin("ㄉㄜ˙");
+        assert(tnLead.neutral && tnLead.tone === "" && tnLead.symbols.join("") === "ㄉㄜ", "neutral leading parse");
+        assert(tnTrail.neutral && tnTrail.tone === "" && tnTrail.symbols.join("") === "ㄉㄜ", "neutral trailing parse");
+
+        const neutralEl = buildZhuyinEl({ c: "的", z: "ㄉㄜ˙" }, 0);
+        assert(neutralEl.querySelector(".zy-stack .zy-neutral")?.textContent === "˙", "neutral dot should sit on top of .zy-stack");
+        assert(!neutralEl.querySelector(".zy-tone"), "neutral tone should not create .zy-tone");
+        const tone2El = buildZhuyinEl({ c: "陽", z: "ㄧㄤˊ" }, 1);
+        assert(tone2El.querySelector(".zy-bpmf > .zy-tone")?.textContent === "ˊ", "2nd tone should sit inside .zy-bpmf");
         return { verified: true };
       });
 
@@ -185,18 +235,18 @@
         skyTab.click();
         assert(doc.querySelectorAll('#modeHost .cp-card').length >= 2, "sky category should list at least 2 concepts");
 
-        const rubyInfo = checkAllUiChineseHasRuby(doc, "List view");
+        const zyInfo = checkAllUiChineseHasRightZhuyin(doc, win, "List view");
         const layoutInfo = checkTabletLayout(doc, win, "List view");
 
-        // Verify toggleZhuyinBtn hides & restores <rt>
-        const firstRt = doc.querySelector("#modeHost ruby.cp-ruby rt");
-        assert(win.getComputedStyle(firstRt).display !== "none", "rt should be visible initially");
+        // Verify toggleZhuyinBtn hides & restores .zy-bpmf
+        const firstBpmf = doc.querySelector("#modeHost .zy-unit .zy-bpmf");
+        assert(win.getComputedStyle(firstBpmf).display !== "none", ".zy-bpmf should be visible initially");
         doc.getElementById("toggleZhuyinBtn").click();
-        assert(win.getComputedStyle(firstRt).display === "none", "rt should hide when zhuyin toggled off");
+        assert(win.getComputedStyle(firstBpmf).display === "none", ".zy-bpmf should hide when zhuyin toggled off");
         doc.getElementById("toggleZhuyinBtn").click();
-        assert(win.getComputedStyle(firstRt).display !== "none", "rt should restore when zhuyin toggled back on");
+        assert(win.getComputedStyle(firstBpmf).display !== "none", ".zy-bpmf should restore when zhuyin toggled back on");
 
-        return { ...rubyInfo, ...layoutInfo };
+        return { ...zyInfo, ...layoutInfo };
       });
 
       await step("E2E: Step 1 (Learn) - photos switch, credit/license visible, seen persisted, broken image fallback", async () => {
@@ -216,7 +266,7 @@
 
         // Switch photo 1 -> photo 2
         doc.querySelector('#modeHost [data-photo-nav="next"]').click();
-        const capPlain = doc.querySelector('#modeHost [data-photo-caption="true"] .cp-ruby-line').dataset.plainText;
+        const capPlain = doc.querySelector('#modeHost [data-photo-caption="true"] .cp-zhuyin-line').dataset.plainText;
         assert(capPlain.includes("山丘"), `expected photo 2 caption, got ${capPlain}`);
 
         // Trigger broken image fallback on current photo
@@ -226,9 +276,9 @@
         const fallback = doc.querySelector('#modeHost [data-photo-fallback="true"]');
         assert(Boolean(fallback), "broken image fallback card should appear");
 
-        const rubyInfo = checkAllUiChineseHasRuby(doc, "Step 1");
+        const zyInfo = checkAllUiChineseHasRightZhuyin(doc, win, "Step 1");
         const layoutInfo = checkTabletLayout(doc, win, "Step 1");
-        return { ...rubyInfo, ...layoutInfo, fallbackVisible: true };
+        return { ...zyInfo, ...layoutInfo, fallbackVisible: true };
       });
 
       await step("E2E: Step 2 (Contrast) - contrast note zhuyin, wrong hint without '錯', right advances", async () => {
@@ -237,7 +287,7 @@
 
         const noteEl = doc.querySelector('#modeHost [data-contrast-note="true"]');
         assert(Boolean(noteEl), "contrast note missing");
-        assert(noteEl.querySelectorAll("ruby").length > 5, "contrast note should render ruby");
+        assert(noteEl.querySelectorAll(".zy-unit").length > 5, "contrast note should render .zy-unit");
 
         // Wrong choice first
         doc.querySelector('#modeHost [data-contrast-choice][data-is-correct="false"]').click();
@@ -248,9 +298,9 @@
         // Correct choice
         doc.querySelector('#modeHost [data-contrast-choice][data-is-correct="true"]').click();
         assert(Boolean(doc.querySelector('#modeHost [data-feedback-kind="success"]')), "success feedback expected");
-        const rubyInfo = checkAllUiChineseHasRuby(doc, "Step 2");
+        const zyInfo = checkAllUiChineseHasRightZhuyin(doc, win, "Step 2");
         const layoutInfo = checkTabletLayout(doc, win, "Step 2");
-        return { ...rubyInfo, ...layoutInfo };
+        return { ...zyInfo, ...layoutInfo };
       });
 
       await step("E2E: Step 3 (Match & Find) - wrong hint, right upgrades state to matched", async () => {
@@ -265,9 +315,9 @@
 
         doc.querySelector('#modeHost [data-match-choice][data-is-correct="true"]').click();
         assert(win.AudreyProgress.get("concepts.sunset.state") === "matched", "state should upgrade to matched");
-        const rubyInfo = checkAllUiChineseHasRuby(doc, "Step 3");
+        const zyInfo = checkAllUiChineseHasRightZhuyin(doc, win, "Step 3");
         const layoutInfo = checkTabletLayout(doc, win, "Step 3");
-        return { ...rubyInfo, ...layoutInfo, state: "matched" };
+        return { ...zyInfo, ...layoutInfo, state: "matched" };
       });
 
       await step("E2E: Step 4 (Use) - sentences zhuyin, wrong hint, right upgrades to used & visible in list", async () => {
@@ -281,7 +331,7 @@
         assert(Boolean(doc.querySelector('#modeHost [data-concept-completed="true"]')), "celebration panel expected");
         assert(win.AudreyProgress.get("concepts.sunset.state") === "used", "state should upgrade to used");
 
-        const rubyInfo = checkAllUiChineseHasRuby(doc, "Step 4");
+        const zyInfo = checkAllUiChineseHasRightZhuyin(doc, win, "Step 4");
         const layoutInfo = checkTabletLayout(doc, win, "Step 4");
 
         // Return to list and verify sunset now shows used
@@ -290,12 +340,24 @@
         const sunsetCard = doc.querySelector('#modeHost .cp-card[data-concept-id="sunset"]');
         assert(sunsetCard && sunsetCard.dataset.conceptState === "used", "sunset card in list should show used");
 
+        // Verify emotion concept (shy) photo caption & neutral tone rendering
+        doc.querySelector('#modeHost [data-category-tab="emotion"]').click();
+        await waitFor(() => doc.querySelector('#modeHost [data-open-concept="shy"]'), 4000, "emotion shy visible");
+        doc.querySelector('#modeHost [data-open-concept="shy"]').click();
+        await waitFor(() => doc.querySelector('#modeHost [data-active-concept="shy"][data-active-step="1"]'), 4000, "shy Step 1");
+        const captionEl = doc.querySelector('#modeHost [data-photo-caption="true"]');
+        assert(Boolean(captionEl), "emotion photo caption missing");
+        assert(captionEl.querySelectorAll(".zy-unit").length > 5, "emotion caption should render .zy-unit");
+        assert(captionEl.querySelectorAll(".zy-neutral").length >= 1, "emotion caption should render neutral tone .zy-neutral");
+        checkAllUiChineseHasRightZhuyin(doc, win, "Emotion (shy) Step 1");
+        checkTabletLayout(doc, win, "Emotion (shy) Step 1");
+
         // Unmount back to home cleanly
         doc.getElementById("modeBackBtn").click();
         assert(!doc.getElementById("homeScreen").classList.contains("hidden"), "should return to homeScreen");
         assert(doc.getElementById("modeHost").innerHTML === "", "modeHost should be emptied on unmount");
 
-        return { ...rubyInfo, ...layoutInfo, finalState: "used" };
+        return { ...zyInfo, ...layoutInfo, finalState: "used", emotionCaptionVerified: true };
       });
 
       await step("E2E: Zero uncaught JS errors", async () => {
