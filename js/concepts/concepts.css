@@ -50,7 +50,7 @@
 }
 
 .concepts-root .zy-stack {
-  font-size: max(0.42em, 0.68rem);
+  font-size: max(0.42em, 0.76rem);
 }
 
 .concepts-root .zy-neutral {
@@ -58,7 +58,7 @@
 }
 
 .concepts-root .zy-tone {
-  font-size: max(0.46em, 0.72rem);
+  font-size: max(0.46em, 0.82rem);
   margin-left: 0.04em;
 }
 
@@ -318,7 +318,7 @@
 }
 
 .cp-card-word {
-  font-size: 1.68rem;
+  font-size: 1.95rem;
   font-weight: 900;
 }
 
@@ -467,13 +467,13 @@
 
 .cp-step-title {
   margin: 0;
-  font-size: 1.68rem;
+  font-size: 1.85rem;
   font-weight: 900;
 }
 
 .cp-step-instruction {
   margin: 6px 0 0;
-  font-size: 1.28rem;
+  font-size: 1.48rem;
   font-weight: 700;
   color: var(--ink-soft, #755b50);
 }
@@ -553,7 +553,7 @@
   border: 2px solid #f3dfc8;
   border-radius: 14px;
   padding: 12px 16px;
-  font-size: 1.32rem;
+  font-size: 1.62rem;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -612,7 +612,7 @@
 }
 
 .cp-word-big {
-  font-size: 2.65rem;
+  font-size: 3rem;
   font-weight: 900;
 }
 
@@ -621,7 +621,7 @@
   border: 2.5px solid #f4ddc2;
   border-radius: 20px;
   padding: 18px 20px;
-  font-size: 1.56rem;
+  font-size: 1.88rem;
   font-weight: 800;
   line-height: 1.55;
 }
@@ -632,7 +632,7 @@
   border: 2.5px solid #f5cf78;
   border-radius: 16px;
   padding: 14px 18px;
-  font-size: 1.32rem;
+  font-size: 1.58rem;
   font-weight: 800;
 }
 
@@ -693,7 +693,7 @@
 }
 
 .cp-choice-label {
-  font-size: 1.36rem;
+  font-size: 1.65rem;
   font-weight: 900;
   text-align: center;
 }
@@ -726,13 +726,13 @@
 
 .cp-sentence-btn {
   flex: 1;
-  min-height: 64px;
+  min-height: 68px;
   padding: 14px 18px;
   border-radius: 18px;
   border: 3px solid #ecd9c6;
   background: #ffffff;
   color: var(--ink, #3e2b24);
-  font-size: 1.46rem;
+  font-size: 1.78rem;
   font-weight: 800;
   text-align: left;
   cursor: pointer;
@@ -761,7 +761,7 @@
 .cp-feedback {
   border-radius: 18px;
   padding: 14px 18px;
-  font-size: 1.34rem;
+  font-size: 1.58rem;
   font-weight: 800;
   border: 2.5px solid transparent;
 }
