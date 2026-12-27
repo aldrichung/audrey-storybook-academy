@@ -496,79 +496,23 @@ function speakText(text, { onStart, onBoundary, onEnd, rateOverride } = {}) {
 }
 
 /* ========================
-   Taiwan Bopomofo Renderer
+   Taiwan Bopomofo Renderer (shared via js/zhuyin.js)
    ======================== */
 function parseZhuyin(z) {
-  if (!z) return null;
-  let neutral = false;
-  let tone = "";
-  let body = z;
-  if (body.startsWith("˙")) {
-    neutral = true;
-    body = body.slice(1);
-  }
-  const last = body[body.length - 1];
-  if (last === "ˊ" || last === "ˇ" || last === "ˋ") {
-    tone = last;
-    body = body.slice(0, -1);
-  }
-  return { neutral, symbols: body.split(""), tone };
+  return window.AudreyZhuyin.parseZhuyin(z);
 }
 
 function buildZhuyinEl(item, idx) {
-  if (!item.z) {
-    const p = document.createElement("span");
-    p.className = "zy-punct";
-    p.textContent = item.c;
-    return p;
-  }
-  const unit = document.createElement("span");
-  unit.className = "zy-unit";
-  unit.dataset.charIndex = String(idx);
-
-  const ch = document.createElement("span");
-  ch.className = "zy-char";
-  ch.textContent = item.c;
-  unit.appendChild(ch);
-
-  const parsed = parseZhuyin(item.z);
-  const bpmf = document.createElement("span");
-  bpmf.className = "zy-bpmf";
-
-  const stack = document.createElement("span");
-  stack.className = "zy-stack";
-  if (parsed.neutral) {
-    const n = document.createElement("span");
-    n.className = "zy-neutral";
-    n.textContent = "˙";
-    stack.appendChild(n);
-  }
-  parsed.symbols.forEach((sym) => {
-    const s = document.createElement("span");
-    s.textContent = sym;
-    stack.appendChild(s);
+  return window.AudreyZhuyin.buildZhuyinEl(item, idx, {
+    onCharClick(charItem, charIdx, unit) {
+      playPopSfx(charIdx);
+      const started = speakText(charItem.c, {
+        rateOverride: 0.78,
+        onEnd: () => unit.classList.remove("highlight"),
+      });
+      if (started) unit.classList.add("highlight");
+    },
   });
-  bpmf.appendChild(stack);
-
-  if (parsed.tone) {
-    const t = document.createElement("span");
-    t.className = "zy-tone";
-    t.textContent = parsed.tone;
-    bpmf.appendChild(t);
-  }
-
-  unit.appendChild(bpmf);
-
-  unit.addEventListener("click", () => {
-    playPopSfx(idx);
-    const started = speakText(item.c, {
-      rateOverride: 0.78,
-      onEnd: () => unit.classList.remove("highlight"),
-    });
-    if (started) unit.classList.add("highlight");
-  });
-
-  return unit;
 }
 
 /* ========================

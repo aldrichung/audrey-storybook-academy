@@ -1,4 +1,4 @@
-/* 概念小卡（認識新事物）獨立樣式 — 1024x768 平板友善、>=48px 觸控區、完整 <ruby> 注音 */
+/* 概念小卡（認識新事物）獨立樣式 — 1024x768 平板友善、>=48px 觸控區、重用 style.css .zy-* 右側直排注音 */
 
 .concepts-root {
   width: 100%;
@@ -10,63 +10,74 @@
   color: var(--ink, #3e2b24);
 }
 
-/* Ruby 注音排板與頂部 toggleZhuyinBtn 連動 */
-.concepts-root .cp-ruby-line {
+/* 注音行容器：重用 style.css 的 .zy-* 右側直排注音結構與 body.hide-zhuyin，僅於此處等比對齊父層字級與顏色 */
+.concepts-root .cp-zhuyin-line {
   display: inline-flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 2px 1px;
-  line-height: 1.35;
-}
-
-.concepts-root .cp-ruby {
-  display: inline-flex;
-  flex-direction: column-reverse;
   align-items: center;
-  justify-content: flex-end;
-  line-height: 1.15;
+  row-gap: 4px;
+}
+
+.concepts-root .zy-unit {
+  padding: 1px 1px;
+  cursor: inherit;
+  border-radius: 0;
+  transition: none;
+}
+
+.concepts-root .zy-unit:hover {
+  background: transparent;
+}
+
+.concepts-root .zy-char {
+  font-size: 1em;
+  font-weight: inherit;
+  line-height: 1.12;
+  color: inherit;
+}
+
+.concepts-root .zy-punct {
+  font-size: 0.92em;
+  font-weight: inherit;
+  color: inherit;
   margin: 0 1px;
-  ruby-position: over;
+  white-space: pre;
 }
 
-.concepts-root .cp-rt {
-  display: block;
-  font-size: 0.52em;
-  font-weight: 800;
-  color: var(--zhuyin, #d95d39);
-  line-height: 1.05;
-  letter-spacing: 0;
-  white-space: nowrap;
-  margin-bottom: 1px;
+.concepts-root .zy-bpmf {
+  margin-left: 0.08em;
+  min-width: 0;
 }
 
-.concepts-root .cp-plain-char {
-  display: inline-flex;
-  align-items: flex-end;
-  line-height: 1.15;
+.concepts-root .zy-stack {
+  font-size: max(0.38em, 0.56rem);
 }
 
-body.hide-zhuyin .concepts-root .cp-rt,
-body.hide-zhuyin .concepts-root rt {
-  display: none !important;
+.concepts-root .zy-neutral {
+  font-size: 0.92em;
+}
+
+.concepts-root .zy-tone {
+  font-size: max(0.42em, 0.6rem);
+  margin-left: 0.04em;
 }
 
 /* 通用按鈕與觸控尺寸保障 (>= 48px) */
 .cp-btn {
   min-height: 48px;
   min-width: 48px;
-  padding: 10px 18px;
+  padding: 8px 14px;
   border-radius: 16px;
   border: 2px solid #e7d4c0;
   background: #ffffff;
   color: var(--ink, #3e2b24);
-  font-size: 1.05rem;
+  font-size: 0.98rem;
   font-weight: 800;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
   box-shadow: 0 3px 0 rgba(130, 86, 56, 0.14);
 }
@@ -85,14 +96,11 @@ body.hide-zhuyin .concepts-root rt {
   border-color: #2f7ac4;
   border-bottom: 4px solid #2f7ac4;
   color: #ffffff;
+  --zhuyin: #fff6c2;
 }
 
 .cp-btn-primary:hover {
   background: linear-gradient(180deg, #64b4ff 0%, #3787d4 100%);
-}
-
-.cp-btn-primary .cp-rt {
-  color: #fff6c2;
 }
 
 .cp-btn-success {
@@ -100,10 +108,7 @@ body.hide-zhuyin .concepts-root rt {
   border-color: #2e8473;
   border-bottom: 4px solid #2e8473;
   color: #ffffff;
-}
-
-.cp-btn-success .cp-rt {
-  color: #fff8cf;
+  --zhuyin: #fff8cf;
 }
 
 .cp-btn-warm {
@@ -111,10 +116,7 @@ body.hide-zhuyin .concepts-root rt {
   border-color: #d49415;
   border-bottom: 4px solid #d49415;
   color: #4a2e05;
-}
-
-.cp-btn-warm .cp-rt {
-  color: #8c3b16;
+  --zhuyin: #8c3b16;
 }
 
 .cp-btn-speak {
@@ -259,10 +261,7 @@ body.hide-zhuyin .concepts-root rt {
   background: linear-gradient(180deg, #74bfff 0%, #4393e0 100%);
   border-color: #2f7ac4;
   color: #ffffff;
-}
-
-.cp-cat-tab.active .cp-rt {
-  color: #fff6c2;
+  --zhuyin: #fff6c2;
 }
 
 /* 概念卡片網格 */
@@ -388,30 +387,30 @@ body.hide-zhuyin .concepts-root rt {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   background: #ffffff;
   border: 2.5px solid #edd9c5;
   border-radius: var(--radius-lg, 20px);
-  padding: 12px 16px;
+  padding: 10px 14px;
 }
 
 .cp-steps {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .cp-step-pill {
   min-height: 48px;
-  padding: 6px 14px;
+  padding: 6px 11px;
   border-radius: 999px;
   border: 2px solid #e7d6c5;
   background: #fdf8f2;
-  font-size: 0.96rem;
+  font-size: 0.92rem;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   color: var(--ink-soft, #755b50);
   cursor: pointer;
 }
@@ -446,6 +445,11 @@ body.hide-zhuyin .concepts-root rt {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.cp-step-header > div {
+  flex: 1 1 0;
+  min-width: 240px;
 }
 
 .cp-step-title {
@@ -498,15 +502,12 @@ body.hide-zhuyin .concepts-root rt {
   left: 10px;
   background: rgba(62, 43, 36, 0.85);
   color: #ffffff;
+  --zhuyin: #ffe08a;
   border-radius: 999px;
   padding: 4px 12px;
   font-size: 0.88rem;
   font-weight: 800;
   z-index: 2;
-}
-
-.cp-ai-badge .cp-rt {
-  color: #ffe08a;
 }
 
 .cp-photo-fallback {
