@@ -14,7 +14,7 @@ import {
 import { playChime, speakText, stopSpeaking } from "./speech.js";
 
 const CSS_LINK_ID = "concepts-module-css";
-const CSS_HREF = "js/concepts/concepts.css?v=20261227-1";
+const CSS_HREF = "js/concepts/concepts.css?v=20261227-2";
 
 const STEP_LIST = [
   { id: 1, label: "認識", icon: "👀" },
