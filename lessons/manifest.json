@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-27T12:19:36+08:00",
+  "updatedAt": "2026-12-28T12:07:42+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -477,6 +477,46 @@
       ],
       "coverImage": "lessons/2026-12-27-math-lizi-star-bookstore/assets/page1.jpg",
       "dataFile": "lessons/2026-12-27-math-lizi-star-bookstore/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-28-zhuyin-maomao-art-studio",
+      "date": "2026-12-28",
+      "subject": "zhuyin",
+      "title": "小熊貓毛毛的彩虹畫室",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🐼 ㄅㄆㄇ注音課",
+      "theme": "森林彩虹畫室",
+      "mainCharacter": "小熊貓毛毛",
+      "setting": "陽光灑滿木頭畫架的森林小畫室",
+      "focusTags": [
+        "ㄠ",
+        "ㄡ",
+        "ㄢ",
+        "點數 15"
+      ],
+      "coverImage": "lessons/2026-12-28-zhuyin-maomao-art-studio/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-28-zhuyin-maomao-art-studio/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-28-math-xueqiu-ice-rink",
+      "date": "2026-12-28",
+      "subject": "math",
+      "title": "小北極熊雪球的星光溜冰場",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🐻‍❄️ 趣味數學課",
+      "theme": "星光冰上溜冰場",
+      "mainCharacter": "小北極熊雪球",
+      "setting": "掛著暖黃串燈與粉彩極光的森林冰上溜冰場",
+      "focusTags": [
+        "整點時鐘",
+        "加法 14+5",
+        "減法 18-5",
+        "數量比少"
+      ],
+      "coverImage": "lessons/2026-12-28-math-xueqiu-ice-rink/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-28-math-xueqiu-ice-rink/lesson.json",
       "pageCount": 4
     }
   ]
