@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-28T12:07:42+08:00",
+  "updatedAt": "2026-12-29T12:05:10+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -517,6 +517,46 @@
       ],
       "coverImage": "lessons/2026-12-28-math-xueqiu-ice-rink/assets/page1.jpg",
       "dataFile": "lessons/2026-12-28-math-xueqiu-ice-rink/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-29-zhuyin-doudou-soup-cafe",
+      "date": "2026-12-29",
+      "subject": "zhuyin",
+      "title": "小鹿豆豆的玉米濃湯館",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🦌 ㄅㄆㄇ注音課",
+      "theme": "森林玉米濃湯館",
+      "mainCharacter": "小梅花鹿豆豆",
+      "setting": "掛著暖黃燈籠的木頭森林玉米濃湯小館",
+      "focusTags": [
+        "ㄣ",
+        "ㄤ",
+        "ㄥ",
+        "點數 16"
+      ],
+      "coverImage": "lessons/2026-12-29-zhuyin-doudou-soup-cafe/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-29-zhuyin-doudou-soup-cafe/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-29-math-bengbeng-toy-castle",
+      "date": "2026-12-29",
+      "subject": "math",
+      "title": "小袋鼠蹦蹦的玩具城堡",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🦘 趣味數學課",
+      "theme": "陽光木頭玩具城堡",
+      "mainCharacter": "小袋鼠蹦蹦",
+      "setting": "有紅色尖尖三角屋頂與皇冠小花串飾的陽光玩具城堡",
+      "focusTags": [
+        "圖形辨識",
+        "加法 12+6",
+        "減法 17-3",
+        "AABB規律"
+      ],
+      "coverImage": "lessons/2026-12-29-math-bengbeng-toy-castle/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-29-math-bengbeng-toy-castle/lesson.json",
       "pageCount": 4
     }
   ]
