@@ -64,6 +64,20 @@ export function playCelebrationSfx() {
   notes.forEach((n, idx) => playTone(n, 0.22, idx * 0.1, 0.15, "triangle"));
 }
 
+export function playSealBoxSfx() {
+  // Crisp "snap!" box-seal impact followed by bright chime
+  playTone(220.0, 0.06, 0, 0.16, "square");
+  playTone(659.25, 0.14, 0.05, 0.14, "triangle");
+  playTone(1046.5, 0.24, 0.13, 0.15, "sine");
+}
+
+export function playMagicShiftSfx() {
+  // Gentle rising sparkle for swap / bridge transfer animations
+  playTone(587.33, 0.1, 0, 0.11, "sine");
+  playTone(783.99, 0.12, 0.07, 0.12, "triangle");
+  playTone(987.77, 0.16, 0.14, 0.12, "sine");
+}
+
 export function isSpeechSupported() {
   return (
     typeof window !== "undefined" &&
