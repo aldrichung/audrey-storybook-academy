@@ -2,7 +2,7 @@
 // 透過 window.registerMode({ id: "math", ... }) 掛載，零麥克風／錄音請求。
 // 包含：選等級、5 題練習、溫柔 2 次重試、錯題追蹤與弱項加權、連續 3 回 >=80% 自動升級建議、簡易家長進度頁。
 
-import { LEVELS, ROUND_SIZE, TYPE_LABELS, generateRound } from "./generator.js";
+import { LEVELS, ROUND_SIZE, TYPE_LABELS, generateRound, getAllLevels } from "./generator.js";
 import {
   LEVEL_UP_STREAK_REQUIRED,
   RECENT_HISTORY_LIMIT,
@@ -34,7 +34,7 @@ function ensureStylesheetLoaded() {
   const link = document.createElement("link");
   link.id = CSS_LINK_ID;
   link.rel = "stylesheet";
-  link.href = new URL("./math.css?v=20261225-3", import.meta.url).href;
+  link.href = new URL("./math.css?v=20261231-1", import.meta.url).href;
   document.head.appendChild(link);
 }
 
@@ -99,14 +99,25 @@ function createMathSession(container, ctx) {
   let currentIndex = 0;
   let results = [];
   let lastRoundSummary = null;
+  let activeVisualApi = null;
 
   const root = document.createElement("div");
   root.className = "math-mode-root";
   root.dataset.mathMode = "active";
   container.appendChild(root);
 
+  function cleanupVisualApi() {
+    if (activeVisualApi && typeof activeVisualApi.destroy === "function") {
+      try {
+        activeVisualApi.destroy();
+      } catch (_) {}
+    }
+    activeVisualApi = null;
+  }
+
   function render() {
     if (!mounted) return;
+    cleanupVisualApi();
     stopMathSpeech();
     root.innerHTML = "";
     if (view === "level-select") {
@@ -249,8 +260,9 @@ function createMathSession(container, ctx) {
     grid.setAttribute("role", "radiogroup");
     grid.setAttribute("aria-label", "數學練習等級選單");
 
-    for (let lvl = 1; lvl <= 5; lvl++) {
-      const cfg = LEVELS[lvl];
+    const allLevels = getAllLevels();
+    allLevels.forEach((cfg) => {
+      const lvl = cfg.level;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "math-level-btn" + (selectedLevel === lvl ? " is-selected" : "");
@@ -287,7 +299,7 @@ function createMathSession(container, ctx) {
       });
 
       grid.appendChild(btn);
-    }
+    });
     shell.appendChild(grid);
 
     const actions = document.createElement("div");
@@ -400,6 +412,7 @@ function createMathSession(container, ctx) {
     const visualStage = document.createElement("div");
     visualStage.className = "math-visual-stage";
     const visualApi = renderQuestionVisuals(visualStage, q);
+    activeVisualApi = visualApi;
 
     const optionsGrid = document.createElement("div");
     optionsGrid.className = "math-options-grid";
@@ -451,8 +464,11 @@ function createMathSession(container, ctx) {
           optionButtons.forEach((b) => {
             b.disabled = true;
           });
+          if (visualApi && typeof visualApi.onCorrect === "function") {
+            visualApi.onCorrect();
+          }
           if (visualApi && typeof visualApi.revealAnswer === "function") {
-            visualApi.revealAnswer(q.answer);
+            visualApi.revealAnswer(q.answer, { isCorrect: true });
           }
 
           results.push({
@@ -485,7 +501,7 @@ function createMathSession(container, ctx) {
               }
             });
             if (visualApi && typeof visualApi.revealAnswer === "function") {
-              visualApi.revealAnswer(q.answer);
+              visualApi.revealAnswer(q.answer, { isCorrect: false });
             }
 
             results.push({
@@ -502,6 +518,9 @@ function createMathSession(container, ctx) {
             nextBtn.classList.remove("hidden");
             speakMathText(revealMsg);
           } else {
+            if (visualApi && typeof visualApi.onWrongAttempt === "function") {
+              visualApi.onWrongAttempt(wrongAttempts);
+            }
             const leftRetries = MAX_RETRIES - wrongAttempts + 1;
             const hintMsg = `💡 ${opt.hint}（還可以再試 ${leftRetries} 次喔！）`;
             feedbackBox.className = "math-feedback-box is-hint";
@@ -869,6 +888,7 @@ function createMathSession(container, ctx) {
   return {
     destroy() {
       mounted = false;
+      cleanupVisualApi();
       stopMathSpeech();
       if (root.parentNode) {
         root.parentNode.removeChild(root);
@@ -888,7 +908,7 @@ export function registerMathMode() {
     id: "math",
     title: "數學練習",
     icon: "🧮",
-    description: "5 題一回・L1～L5 數感與不進位加減",
+    description: "5 題一回・L1～L7 十格魔法盒與加減進階",
     theme: "mint",
     order: 20,
     mount(container, ctx) {

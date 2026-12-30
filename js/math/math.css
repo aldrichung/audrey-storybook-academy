@@ -74,7 +74,7 @@
 
 .math-level-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -1066,5 +1066,655 @@
   }
   .math-history-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ========================================================
+   Ten-Frame Magic Box Manipulatives & Sealed L3/L4 (Issue #57)
+   ======================================================== */
+.math-tf-manipulative {
+  width: 100%;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.math-tf-banner {
+  text-align: center;
+  max-width: 100%;
+  transition: background-color 0.22s ease, border-color 0.22s ease, transform 0.22s ease;
+}
+
+.math-tf-banner.is-highlighted,
+.math-tf-banner.is-bridged {
+  background: #fff6db;
+  border-color: #f3bd49;
+  color: #9e4700;
+  transform: scale(1.03);
+}
+
+.math-tf-banner.is-solved {
+  background: #e2faf2;
+  border-color: #3ca38f;
+  color: #166c5b;
+}
+
+/* Sealed Magic "10" Box */
+.math-sealed-box {
+  position: relative;
+  min-width: 122px;
+  min-height: 108px;
+  padding: 10px 14px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #fff4cc 0%, #ffe08a 52%, #ffd059 100%);
+  border: 3px solid #e69d1d;
+  box-shadow: 0 8px 18px rgba(230, 157, 29, 0.26), inset 0 2px 0 rgba(255, 255, 255, 0.75);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+}
+
+.math-sealed-box.is-sealed-pop {
+  animation: mathSealPop 0.42s cubic-bezier(0.22, 1.32, 0.45, 1);
+}
+
+@keyframes mathSealPop {
+  0% { transform: scale(0.76); box-shadow: 0 0 0 0 rgba(255, 198, 66, 0.75); }
+  55% { transform: scale(1.08); box-shadow: 0 0 0 14px rgba(255, 198, 66, 0); }
+  100% { transform: scale(1); }
+}
+
+.math-sealed-lid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.math-sealed-badge {
+  font-size: 0.74rem;
+  font-weight: 900;
+  color: #7c4800;
+  background: rgba(255, 255, 255, 0.72);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.math-sealed-num {
+  font-size: 2.35rem;
+  font-weight: 900;
+  line-height: 1.05;
+  color: #6b3800;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.7);
+}
+
+.math-sealed-sub {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #7d4c05;
+}
+
+.math-sealed-peek-grid {
+  position: absolute;
+  inset: 6px;
+  border-radius: 14px;
+  background: rgba(255, 253, 245, 0.94);
+  border: 2px dashed #e69d1d;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: center;
+  justify-items: center;
+  padding: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.92);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.math-sealed-box.is-peeking .math-sealed-lid {
+  opacity: 0.12;
+}
+
+.math-sealed-box.is-peeking .math-sealed-peek-grid {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.math-peek-dot {
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+/* Sealed Group for L3 / L4 + "👀 打開盒子數數看" */
+.math-sealed-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.math-sealed-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: 100%;
+}
+
+.math-sealed-boxes-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+}
+
+/* Shared 2x5 Ten-Frame Grid */
+.math-tf-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 48px);
+  gap: 5px;
+  padding: 8px;
+  border-radius: 16px;
+  background: #f0faf7;
+  border: 2.5px solid #9bdccb;
+  max-width: 100%;
+}
+
+.math-tf-cell {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 2px solid #d5ebe4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.55rem;
+  transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.math-tf-cell.is-filled {
+  background: #fffdf5;
+  border-color: #77cdb9;
+}
+
+.math-tf-cell.is-auto-filled,
+.math-tf-cell.is-moved-in {
+  background: #fff4cc;
+  border-color: #f0ad2e;
+  animation: mathPopIn 0.28s ease;
+}
+
+@keyframes mathPopIn {
+  0% { transform: scale(0.45); opacity: 0.4; }
+  70% { transform: scale(1.14); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+.math-tf-cell.is-glow-empty {
+  background: #fff9e6;
+  border: 2.5px dashed #f5a623;
+  animation: mathGlowPulse 1.25s ease-in-out infinite;
+}
+
+@keyframes mathGlowPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 166, 35, 0.42); background: #fff9e6; }
+  50% { box-shadow: 0 0 0 6px rgba(245, 166, 35, 0.08); background: #ffefc2; }
+}
+
+.math-tf-caption {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--ink-soft, #755b50);
+  text-align: center;
+}
+
+/* Tool & Magic Buttons (all >= 48px) */
+.math-tool-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+}
+
+.math-magic-btn {
+  min-height: 48px;
+  min-width: 48px;
+  max-width: 100%;
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: none;
+  border-bottom: 4px solid #d46522;
+  background: linear-gradient(180deg, #ffab52 0%, #f58134 100%);
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 900;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 6px 14px rgba(245, 129, 52, 0.28);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.math-magic-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.04);
+}
+
+.math-magic-btn:disabled,
+.math-magic-btn.is-done {
+  background: #e2faf2;
+  color: #186b5b;
+  border-bottom-color: #84d6c2;
+  box-shadow: none;
+  cursor: default;
+}
+
+.math-tool-btn {
+  min-height: 48px;
+  min-width: 48px;
+  max-width: 100%;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 2px solid #c5dcf5;
+  border-bottom: 4px solid #96c2ef;
+  background: #eff7ff;
+  color: #1f5f9e;
+  font-size: 0.94rem;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.math-tool-btn:hover {
+  background: #dfeeff;
+}
+
+.math-tool-btn.is-active {
+  background: #fff4d6;
+  border-color: #f0bc4d;
+  border-bottom-color: #d99b1e;
+  color: #7c4a00;
+}
+
+.is-nudge {
+  animation: mathGentleShake 0.36s ease;
+  box-shadow: 0 0 0 4px rgba(245, 166, 35, 0.45);
+}
+
+/* Pack-Ten Stage & Place-Value Merge Card */
+.math-pack-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.math-pack-sealed-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.math-pack-frame-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.math-loose-tray {
+  width: 100%;
+  max-width: 620px;
+  background: #fff5e8;
+  border: 2px solid #f2d5b2;
+  border-radius: 16px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.math-tray-label {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #8a5528;
+}
+
+.math-loose-items-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.math-pack-item-btn,
+.math-bridge-item-btn {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 14px;
+  border: 2px solid #f0cba0;
+  background: #ffffff;
+  font-size: 1.55rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.math-pack-item-btn:hover,
+.math-bridge-item-btn:hover {
+  transform: translateY(-2px) scale(1.06);
+  border-color: #f58134;
+}
+
+.math-loose-one-chip {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 2px solid #f0cba0;
+  font-size: 1.45rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.math-loose-one-chip.is-remainder {
+  background: #fff9eb;
+  border-color: #f0b84c;
+}
+
+/* Place-Value Number Card Overlay Animation (10 + 5 -> 15) */
+.math-pv-merge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 2.5px solid #f0d49c;
+  max-width: 100%;
+}
+
+.math-pv-card {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 54px;
+  height: 50px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 1.55rem;
+  font-weight: 900;
+  transition: transform 0.36s cubic-bezier(0.22, 1.25, 0.45, 1), opacity 0.28s ease;
+}
+
+.math-pv-ten {
+  background: #fff2c2;
+  border: 2px solid #e6a622;
+  color: #7c4400;
+}
+
+.math-pv-ten .pv-digit-zero {
+  transition: opacity 0.3s ease;
+}
+
+.math-pv-ones {
+  background: #e8f5ff;
+  border: 2px solid #75b9f5;
+  color: #165ea8;
+}
+
+.math-pv-plus,
+.math-pv-arrow {
+  font-size: 1.2rem;
+  font-weight: 900;
+  color: #c85c28;
+}
+
+.math-pv-result {
+  background: #f5f0e8;
+  border: 2px dashed #d7c3ae;
+  color: #8b7464;
+  transform: scale(0.9);
+  opacity: 0.55;
+}
+
+.math-pv-merge.is-merged .pv-digit-zero {
+  opacity: 0.25;
+}
+
+.math-pv-merge.is-merged .math-pv-ones {
+  transform: translateX(-6px);
+}
+
+.math-pv-merge.is-merged .math-pv-result {
+  background: #dff9f0;
+  border: 2.5px solid #3ca38f;
+  color: #156657;
+  transform: scale(1.08);
+  opacity: 1;
+}
+
+.math-pv-result .pv-res-ones {
+  color: #165ea8;
+}
+
+.math-twenty-badge {
+  background: #fff3c4;
+  border: 2.5px solid #e8a825;
+  color: #754000;
+  border-radius: 16px;
+  padding: 8px 16px;
+  font-size: 1.05rem;
+  font-weight: 900;
+  text-align: center;
+}
+
+/* Ten-Plus Stage */
+.math-ten-plus-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 100%;
+  transition: transform 0.26s ease, opacity 0.26s ease;
+}
+
+.math-ten-plus-stage.is-swapping {
+  transform: scale(0.94);
+  opacity: 0.6;
+}
+
+.math-ten-plus-stage.is-swap-glow {
+  animation: mathSealPop 0.4s ease;
+}
+
+.math-tp-ones-panel {
+  background: #fff5e8;
+  border: 2px solid #f0cfa6;
+  border-radius: 18px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.math-tp-ones-num {
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: #9e521b;
+}
+
+.math-tp-ones-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  max-width: 240px;
+}
+
+.math-tp-label-badge {
+  background: #f2fbf8;
+  border: 2px solid #bce8dd;
+  color: #1d6d5d;
+  border-radius: 999px;
+  padding: 4px 14px;
+  font-size: 0.92rem;
+  font-weight: 900;
+}
+
+.math-tp-label-badge.is-twenty {
+  background: #fff3c4;
+  border-color: #ebc052;
+  color: #7c4600;
+}
+
+/* Make-Ten Box & Seal Overlay */
+.math-make-ten-box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  border-radius: 18px;
+  transition: transform 0.24s ease;
+}
+
+.math-make-ten-box.is-sealed-ten {
+  animation: mathSealPop 0.42s ease;
+}
+
+.math-make-ten-seal {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  background: rgba(255, 226, 128, 0.92);
+  border: 3px solid #e69d1d;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.math-make-ten-seal .seal-tag {
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: #7c4700;
+}
+
+.math-make-ten-seal .seal-ten {
+  font-size: 2.5rem;
+  font-weight: 900;
+  color: #6b3800;
+  line-height: 1;
+}
+
+/* Bridge-Ten Stage */
+.math-bridge-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
+  max-width: 100%;
+}
+
+.math-bridge-panel {
+  background: #ffffff;
+  border: 2px solid #ecdac6;
+  border-radius: 18px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.math-bridge-label {
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: #5b3b2c;
+  text-align: center;
+}
+
+.math-bridge-right-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 260px;
+}
+
+/* Mobile Narrow Viewport Safety (390x844 zero horizontal overflow) */
+@media (max-width: 520px) {
+  .math-level-card-shell,
+  .math-question-card,
+  .math-summary-card,
+  .math-parent-shell {
+    padding: 12px 10px 14px;
+  }
+
+  .math-visual-stage {
+    padding: 8px 6px;
+  }
+
+  .math-ten-frame,
+  .math-ones-frame,
+  .math-tf-grid {
+    grid-template-columns: repeat(5, minmax(48px, 1fr));
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .math-feedback-box {
+    min-width: 0;
+  }
+
+  .math-summary-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .math-primary-btn {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .math-equation-banner {
+    font-size: 1.2rem;
+    padding: 4px 12px;
   }
 }
