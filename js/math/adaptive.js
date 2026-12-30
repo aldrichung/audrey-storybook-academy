@@ -3,7 +3,7 @@
 
 import { LEVELS, TYPE_LABELS } from "./generator.js";
 
-export const MAX_LEVEL = 5;
+export const MAX_LEVEL = 7;
 export const MIN_LEVEL = 1;
 export const LEVEL_UP_STREAK_REQUIRED = 3;
 export const LEVEL_UP_ACCURACY_THRESHOLD = 80;

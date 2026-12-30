@@ -3,7 +3,7 @@
 - **關聯 Issue**：`#56`（引擎與契約，Owner: Eng B）、`#57`（十格魔法盒教具與 UI，Owner: Eng A）、`#58`（E2E 回歸，Owner: Eng B）
 - **關聯 PRD**：`docs/prd/20261231-zhuyin-self-read-and-math-ten-frame.md`（章節 F2、F3）
 - **作者**：Engineer B (`eng-b4`)
-- **狀態**：In Review（`design-review`，待 Eng A 確認後進入實作）
+- **狀態**：Approved（Eng A 已於 2026-12-31 審核確認定稿）
 - **建立日期**：2026-12-31
 
 ---

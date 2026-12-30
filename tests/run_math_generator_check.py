@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Local Headless Chrome verification runner for js/math/generator.js.
-Runs the exact same ES module (1000x L3 & L4 random tests + L1~L5 + weakTypes)
+Local Headless Chrome verification runner for js/math/generator.js and adaptive.js.
+Runs the exact same ES modules (L1~L7 1000x random tests + 4 new types + weakTypes + adaptive L1~L7)
 in environments where Node.js is not installed locally.
 """
 
@@ -61,7 +61,7 @@ def run_check():
             "--disable-gpu",
             "--no-first-run",
             "--no-default-browser-check",
-            "--virtual-time-budget=8000",
+            "--virtual-time-budget=15000",
             "--dump-dom",
             url,
         ]
