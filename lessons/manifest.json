@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-29T12:05:10+08:00",
+  "updatedAt": "2026-12-30T12:16:00+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -557,6 +557,46 @@
       ],
       "coverImage": "lessons/2026-12-29-math-bengbeng-toy-castle/assets/page1.jpg",
       "dataFile": "lessons/2026-12-29-math-bengbeng-toy-castle/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-30-zhuyin-banban-rainbow-bus",
+      "date": "2026-12-30",
+      "subject": "zhuyin",
+      "title": "小斑馬班班的雙層巴士",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🦓 ㄅㄆㄇ注音課",
+      "theme": "雙層巴士小旅行",
+      "mainCharacter": "小斑馬班班",
+      "setting": "陽光微風與彩虹飄揚的粉彩雙層巴士小鎮路線",
+      "focusTags": [
+        "ㄦ",
+        "ㄅ",
+        "ㄇ",
+        "點數 17"
+      ],
+      "coverImage": "lessons/2026-12-30-zhuyin-banban-rainbow-bus/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-30-zhuyin-banban-rainbow-bus/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2026-12-30-math-lele-amusement-park",
+      "date": "2026-12-30",
+      "subject": "math",
+      "title": "小海豹樂樂的陽光遊樂園",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🦭 趣味數學課",
+      "theme": "陽光摩天輪遊樂園",
+      "mainCharacter": "小海豹樂樂",
+      "setting": "草坡與粉彩摩天輪、旋轉木馬圍繞的陽光遊樂園",
+      "focusTags": [
+        "半點時鐘",
+        "加法 12+4",
+        "減法 15-4",
+        "數量比多"
+      ],
+      "coverImage": "lessons/2026-12-30-math-lele-amusement-park/assets/page1.jpg",
+      "dataFile": "lessons/2026-12-30-math-lele-amusement-park/lesson.json",
       "pageCount": 4
     }
   ]
