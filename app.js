@@ -71,6 +71,7 @@ const state = {
   voices: [],
   // Per-lesson session state
   sentenceStars: {},
+  unlockedSentences: {},
   recordings: {},
   gameStars: {},
   // Persistent progress: { [lessonId]: { stars, totalStars, completed, lastPlayed } }
@@ -175,6 +176,7 @@ const els = {
   gameOptions: document.getElementById("gameOptions"),
   gameFeedback: document.getElementById("gameFeedback"),
   prevPageBtn: document.getElementById("prevPageBtn"),
+  navHint: document.getElementById("navHint"),
   nextPageBtn: document.getElementById("nextPageBtn"),
 
   // Finale elements
@@ -535,9 +537,41 @@ function updateHeaderStars(animate = false) {
   }
 }
 
+function isZhuyinSelfReadLesson(lesson = state.currentLesson) {
+  return Boolean(lesson && lesson.subject === "zhuyin");
+}
+
+function isSentenceListenUnlocked(sentenceId, lesson = state.currentLesson) {
+  if (!isZhuyinSelfReadLesson(lesson)) return true;
+  return Boolean(
+    state.unlockedSentences[sentenceId] ||
+      state.recordings[sentenceId] ||
+      state.sentenceStars[sentenceId]
+  );
+}
+
+function isPageListenUnlocked(page, lesson = state.currentLesson) {
+  if (!isZhuyinSelfReadLesson(lesson)) return true;
+  const sentences = Array.isArray(page?.sentences) ? page.sentences : [];
+  return sentences.every((s) => isSentenceListenUnlocked(s.id, lesson));
+}
+
+function unlockSentenceListen(sentenceId) {
+  if (!sentenceId) return;
+  state.unlockedSentences[sentenceId] = true;
+}
+
+function triggerLockedNudge(btn) {
+  if (!btn) return;
+  btn.classList.remove("gentle-nudge");
+  void btn.offsetWidth;
+  btn.classList.add("gentle-nudge");
+}
+
 function awardSentenceStar(sentenceId) {
   const isNew = !state.sentenceStars[sentenceId];
   state.sentenceStars[sentenceId] = true;
+  unlockSentenceListen(sentenceId);
   persistCurrentLessonProgress(false);
   updateHeaderStars(isNew);
   renderProgressBar();
@@ -2189,6 +2223,9 @@ async function toggleRecording(sentence, cardEl) {
     };
 
     recorder.onstop = () => {
+      // Completing a recording (start -> stop) always unlocks listening for this sentence,
+      // regardless of STT outcome or Gemini API key availability.
+      unlockSentenceListen(sentence.id);
       const blobType =
         recorder.mimeType || chunks.find((c) => c && c.type)?.type || "audio/webm";
       const blob = new Blob(chunks, { type: blobType });
@@ -2510,6 +2547,7 @@ async function openLesson(lessonId, pushHash = true) {
     state.currentLesson = lesson;
     state.currentPage = 0;
     state.sentenceStars = {};
+    state.unlockedSentences = {};
     state.recordings = {};
     state.gameStars = {};
 
@@ -2587,8 +2625,32 @@ function renderCurrentPage() {
   const charEmoji = lesson.characterEmoji || "✨";
   const charName = lesson.characterName || "老師";
   const isStory = lesson.subject === "story";
+  const selfReadMode = isZhuyinSelfReadLesson(lesson);
   els.storyScreen.classList.toggle("story-book-mode", isStory);
   document.getElementById("gameCard").classList.toggle("hidden", isStory || !page.game);
+
+  // Update Read Whole Page button lock state (zhuyin self-read only)
+  const pageSentences = Array.isArray(page.sentences) ? page.sentences : [];
+  const lockedCount = selfReadMode
+    ? pageSentences.filter((s) => !isSentenceListenUnlocked(s.id, lesson)).length
+    : 0;
+  const pageListenLocked = selfReadMode && lockedCount > 0;
+  els.readWholePageBtn.classList.toggle("is-locked", pageListenLocked);
+  if (pageListenLocked) {
+    els.readWholePageBtn.setAttribute("aria-disabled", "true");
+    els.readWholePageBtn.dataset.locked = "true";
+    els.readWholePageBtn.textContent = `🔒 先自己念完本頁（還差 ${lockedCount} 句）`;
+  } else {
+    els.readWholePageBtn.removeAttribute("aria-disabled");
+    delete els.readWholePageBtn.dataset.locked;
+    els.readWholePageBtn.textContent = "🔊 老師念整頁給我聽";
+  }
+
+  if (els.navHint) {
+    els.navHint.textContent = selfReadMode
+      ? "先按 🎤 自己拼讀念一遍，卡住可以點國字聽單字發音，念完就會解鎖 🔊 聽老師念喔！"
+      : "點 🔊 聽老師念，點國字可以單字發音，再點 🎤 換你念喔！";
+  }
 
   // Render Sentences
   els.sentencesList.innerHTML = "";
@@ -2596,7 +2658,9 @@ function renderCurrentPage() {
     const card = document.createElement("div");
     card.className = "sentence-card";
     card.dataset.sentenceId = s.id;
+    const listenUnlocked = isSentenceListenUnlocked(s.id, lesson);
     if (state.sentenceStars[s.id]) card.classList.add("completed");
+    if (selfReadMode && !listenUnlocked) card.classList.add("self-read-locked");
 
     const textRow = document.createElement("div");
     textRow.className = "sentence-text-row";
@@ -2624,17 +2688,34 @@ function renderCurrentPage() {
 
     const listenBtn = document.createElement("button");
     listenBtn.type = "button";
-    listenBtn.className = "act-btn btn-listen";
-    listenBtn.textContent = "🔊 聽老師念";
-    listenBtn.addEventListener("click", () => readSentenceWithHighlight(s, card));
-    actions.appendChild(listenBtn);
+    listenBtn.className = "act-btn btn-listen" + (listenUnlocked ? "" : " is-locked");
+    if (listenUnlocked) {
+      listenBtn.textContent = "🔊 聽老師念";
+      listenBtn.addEventListener("click", () => readSentenceWithHighlight(s, card));
+    } else {
+      listenBtn.textContent = "🔒 先自己念一遍";
+      listenBtn.setAttribute("aria-disabled", "true");
+      listenBtn.dataset.locked = "true";
+      listenBtn.addEventListener("click", () => {
+        triggerLockedNudge(listenBtn);
+        showToast("先試著自己拼拼看，按 🎤 念一遍就能聽老師念囉！", 3200);
+      });
+    }
 
     const recordBtn = document.createElement("button");
     recordBtn.type = "button";
-    recordBtn.className = "act-btn btn-record";
+    recordBtn.className =
+      "act-btn btn-record" + (selfReadMode && !listenUnlocked ? " is-primary-cta" : "");
     recordBtn.textContent = state.recordings[s.id] ? "🎤 再錄一次" : "🎤 換我念！";
     recordBtn.addEventListener("click", () => toggleRecording(s, card));
-    actions.appendChild(recordBtn);
+
+    if (selfReadMode && !listenUnlocked) {
+      actions.appendChild(recordBtn);
+      actions.appendChild(listenBtn);
+    } else {
+      actions.appendChild(listenBtn);
+      actions.appendChild(recordBtn);
+    }
 
     const meter = document.createElement("div");
     meter.className = "wave-meter hidden";
@@ -2964,6 +3045,11 @@ els.nextPageBtn.addEventListener("click", () => {
 els.readWholePageBtn.addEventListener("click", () => {
   if (!state.currentLesson) return;
   const page = state.currentLesson.pages[state.currentPage];
+  if (isZhuyinSelfReadLesson(state.currentLesson) && !isPageListenUnlocked(page, state.currentLesson)) {
+    triggerLockedNudge(els.readWholePageBtn);
+    showToast("把這一頁的句子都先自己念過一遍，就能解鎖聽整頁囉！", 3200);
+    return;
+  }
   const cards = Array.from(els.sentencesList.querySelectorAll(".sentence-card"));
   let idx = 0;
   function next() {

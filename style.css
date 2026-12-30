@@ -876,16 +876,30 @@ body {
   border: none;
   border-bottom: 5px solid var(--sky-dark);
   border-radius: 18px;
+  min-height: 48px;
+  max-width: 100%;
   padding: 12px 24px;
   font-size: 1.08rem;
   font-weight: 800;
   cursor: pointer;
-  transition: transform 0.1s;
+  transition: transform 0.1s, background-color 0.18s, color 0.18s;
 }
 
 .read-page-btn:active {
   transform: translateY(3px);
   border-bottom-width: 2px;
+}
+
+.read-page-btn.is-locked {
+  background: #f1eae2;
+  color: #7c675b;
+  border: 2px dashed #d6c3b2;
+  border-bottom: 5px solid #cab3a0;
+}
+
+.read-page-btn.is-locked:active {
+  transform: none;
+  border-bottom-width: 5px;
 }
 
 /* Right side: Sentences & Mini-Game */
@@ -1019,14 +1033,16 @@ body.hide-zhuyin .zy-bpmf {
 .act-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-height: 48px;
   border: none;
   border-radius: 14px;
   padding: 10px 16px;
   font-size: 1rem;
   font-weight: 800;
   cursor: pointer;
-  transition: transform 0.1s;
+  transition: transform 0.1s, background-color 0.18s, box-shadow 0.18s;
 }
 
 .act-btn:active {
@@ -1039,10 +1055,31 @@ body.hide-zhuyin .zy-bpmf {
   border-bottom: 4px solid #a8d4ff;
 }
 
+.btn-listen.is-locked {
+  background: #f3ece4;
+  color: #7d695d;
+  border: 2px dashed #d7c4b3;
+  border-bottom: 4px solid #cbb6a3;
+}
+
+.btn-listen.is-locked:active {
+  transform: none;
+}
+
 .btn-record {
   background: linear-gradient(180deg, #ff85a6 0%, #ff618b 100%);
   color: #fff;
   border-bottom: 4px solid var(--pink-dark);
+}
+
+.btn-record.is-primary-cta {
+  padding: 10px 20px;
+  font-size: 1.05rem;
+  box-shadow: 0 6px 14px rgba(255, 97, 139, 0.28);
+}
+
+.is-locked.gentle-nudge {
+  animation: gentleShake 0.35s;
 }
 
 .btn-record.is-recording {
@@ -1066,8 +1103,8 @@ body.hide-zhuyin .zy-bpmf {
   background: #fff4cc;
   color: #8f5c00;
   border-bottom: 4px solid #f0cb60;
-  font-size: 0.9rem;
-  padding: 8px 12px;
+  font-size: 0.92rem;
+  padding: 10px 14px;
 }
 
 .sentence-star-badge {
