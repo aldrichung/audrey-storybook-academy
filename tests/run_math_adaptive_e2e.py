@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-Issue #24 Automated 1024x768 Headless Chrome E2E Runner for Adaptive Math Progress & Parent Page.
-Verifies:
-  - Wrong-answer tracking -> weakTypes persistence -> next-round weighting (+1)
-  - 3 consecutive rounds >= 80% -> auto level-up suggestion banner
+Issue #58 Automated Headless Chrome E2E Runner for Adaptive Math Progress & Parent Page (L1~L7).
+Verifies at BOTH 1024x768 (tablet landscape) and 390x844 (mobile portrait):
+  - Legacy L1~L5 audrey.progress.v2 lossless compatibility
+  - New L2/L5 weakTypes tracking, Chinese label display, and next-round weighting (+1)
+  - 3 consecutive rounds >= 80% -> auto level-up suggestion up to L7 (L7 never suggests L8)
   - settings.autoLevelUp toggle disables/re-enables level-up prompt
   - Accepting level-up persists new level and resets streak
-  - Parent progress page displays current level, weak types, and latest 10 rounds (when > 10 exist)
-  - 1024x768 zero horizontal overflow & touch targets >= 48px
+  - Parent progress page displays current level, weak types, and latest 10 rounds
+  - Zero horizontal overflow & touch targets >= 48px
 """
 
 import argparse
@@ -24,6 +25,7 @@ import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+VIEWPORTS = [(1024, 768, "tablet"), (390, 844, "mobile")]
 
 
 def find_browser():
@@ -55,7 +57,7 @@ def start_static_server():
     return server, port
 
 
-def run_chrome_dump_dom(browser, url, budget_ms=12000):
+def run_chrome_dump_dom(browser, url, width, height, budget_ms=14000):
     cmd = [
         browser,
         "--headless=new",
@@ -63,7 +65,7 @@ def run_chrome_dump_dom(browser, url, budget_ms=12000):
         "--disable-gpu",
         "--no-first-run",
         "--no-default-browser-check",
-        "--window-size=1024,768",
+        f"--window-size={width},{height}",
         f"--virtual-time-budget={budget_ms}",
         "--dump-dom",
         url,
@@ -74,14 +76,14 @@ def run_chrome_dump_dom(browser, url, budget_ms=12000):
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=40,
+        timeout=45,
     )
     if res.returncode != 0 and "<html" not in res.stdout.lower():
         raise RuntimeError(f"Chrome failed (rc={res.returncode}): {res.stderr[:400]}")
     return res.stdout
 
 
-def capture_screenshot(browser, url, out_path, budget_ms=8000):
+def capture_screenshot(browser, url, out_path, width, height, budget_ms=8000):
     out_file = Path(out_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -91,7 +93,7 @@ def capture_screenshot(browser, url, out_path, budget_ms=8000):
         "--disable-gpu",
         "--no-first-run",
         "--no-default-browser-check",
-        "--window-size=1024,768",
+        f"--window-size={width},{height}",
         "--hide-scrollbars",
         f"--virtual-time-budget={budget_ms}",
         f"--screenshot={str(out_file)}",
@@ -105,30 +107,38 @@ def capture_screenshot(browser, url, out_path, budget_ms=8000):
 def run_suite(screenshot_dir=None):
     browser = find_browser()
     server, port = start_static_server()
+    any_failed = False
     try:
-        url = f"http://127.0.0.1:{port}/tests/e2e_math_adaptive.html"
-        dom = run_chrome_dump_dom(browser, url, budget_ms=12000)
-        match = re.search(
-            r'<pre[^>]*id="adaptiveE2eOutput"[^>]*>(.*?)</pre>',
-            dom,
-            re.DOTALL | re.IGNORECASE,
-        )
-        if not match:
-            raise RuntimeError("Element #adaptiveE2eOutput not found in dumped DOM")
-        summary = json.loads(html.unescape(match.group(1)).strip())
+        base_url = f"http://127.0.0.1:{port}/tests/e2e_math_adaptive.html"
+        for width, height, label in VIEWPORTS:
+            url = f"{base_url}?width={width}&height={height}"
+            dom = run_chrome_dump_dom(browser, url, width, height, budget_ms=14000)
+            match = re.search(
+                r'<pre[^>]*id="adaptiveE2eOutput"[^>]*>(.*?)</pre>',
+                dom,
+                re.DOTALL | re.IGNORECASE,
+            )
+            if not match:
+                raise RuntimeError(f"Element #adaptiveE2eOutput not found for {width}x{height}")
+            summary = json.loads(html.unescape(match.group(1)).strip())
 
-        print(f"=== Math Adaptive & Parent Progress E2E ({summary['passed']}/{summary['total']} passed) ===")
-        for item in summary["checks"]:
-            status = "PASS" if item["passed"] else "FAIL"
-            extra = f" -> {item.get('error')}" if not item["passed"] else ""
-            print(f"  [{status}] {item['name']}{extra}")
-        if summary["failed"] > 0:
+            print(
+                f"=== Math Adaptive & Parent Progress {width}x{height} ({label}) E2E ({summary['passed']}/{summary['total']} passed) ==="
+            )
+            for item in summary["checks"]:
+                status = "PASS" if item["passed"] else "FAIL"
+                extra = f" -> {item.get('error')}" if not item["passed"] else ""
+                print(f"  [{status}] {item['name']}{extra}")
+            if summary["failed"] > 0:
+                any_failed = True
+
+        if any_failed:
             return 1
 
         if screenshot_dir:
             sdir = Path(screenshot_dir)
             parent_shot = sdir / "math_parent_progress_1024x768.png"
-            capture_screenshot(browser, f"{url}?preview=parent", parent_shot, budget_ms=8000)
+            capture_screenshot(browser, f"{base_url}?width=1024&height=768&preview=parent", parent_shot, 1024, 768)
             print(f"[OK] Saved screenshot: {parent_shot}")
 
         print("ALL MATH ADAPTIVE E2E TESTS PASSED!")
@@ -138,7 +148,7 @@ def run_suite(screenshot_dir=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run Math Adaptive & Parent Progress E2E tests")
+    parser = argparse.ArgumentParser(description="Run Math Adaptive & Parent Progress E2E tests (L1~L7)")
     parser.add_argument("--screenshot-dir", default=None, help="Directory to save screenshot")
     args = parser.parse_args()
     sys.exit(run_suite(screenshot_dir=args.screenshot_dir))
