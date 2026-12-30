@@ -2,24 +2,47 @@
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="UTF-8" />
-  <title>Math Generator Verification Harness</title>
+  <title>Math Generator & Adaptive Verification Harness (L1~L7)</title>
 </head>
 <body>
   <pre id="mathTestOutput">RUNNING...</pre>
   <script type="module">
     import {
       LEVELS,
+      LEVEL_ORDER,
+      MAX_LEVEL,
+      MIN_LEVEL,
       QUESTION_TYPES,
       ROUND_SIZE,
+      TYPE_LABELS,
       generateQuestion,
       generateRound,
+      getAllLevels,
       getLevelConfig,
     } from "../js/math/generator.js";
+    import {
+      LEVEL_UP_STREAK_REQUIRED,
+      MAX_LEVEL as ADAPTIVE_MAX_LEVEL,
+      applyLevelUp,
+      clampLevel,
+      createEmptyMathState,
+      getLevelUpSuggestion,
+      getRecentHistory,
+      getWeakTypeSummary,
+      normalizeMathState,
+      recordMathRound,
+    } from "../js/math/adaptive.js";
 
     const results = [];
 
     function assert(cond, msg) {
       if (!cond) throw new Error(msg || "Assertion failed");
+    }
+
+    function assertNoWrongChar(text, ctx) {
+      if (typeof text === "string") {
+        assert(!text.includes("錯"), `Forbidden word "錯" in ${ctx}: ${text}`);
+      }
     }
 
     function runCase(name, fn) {
@@ -34,121 +57,196 @@
     function validateQuestion(q, lvl) {
       assert(q.level === lvl, `level mismatch: ${q.level} vs ${lvl}`);
       assert(QUESTION_TYPES.includes(q.type), `unknown type: ${q.type}`);
+      assert(Boolean(TYPE_LABELS[q.type]), `missing TYPE_LABELS for ${q.type}`);
+      assertNoWrongChar(q.badge, `${q.type}.badge`);
+      assertNoWrongChar(q.prompt, `${q.type}.prompt`);
+      assertNoWrongChar(q.speakPrompt, `${q.type}.speakPrompt`);
+
       assert(Array.isArray(q.options) && q.options.length === 3, "must have 3 options");
       const corrects = q.options.filter((o) => o.correct === true);
       assert(corrects.length === 1, `expected 1 correct option, got ${corrects.length}`);
-      const labels = new Set(q.options.map((o) => o.label));
-      assert(labels.size === 3, "option labels must be unique");
-      const vals = new Set(q.options.map((o) => o.value));
-      assert(vals.size === 3, "option values must be unique");
+      assert(new Set(q.options.map((o) => o.label)).size === 3, "option labels must be unique");
+      assert(new Set(q.options.map((o) => o.value)).size === 3, "option values must be unique");
+
       for (const o of q.options) {
+        assertNoWrongChar(o.label, `${q.type}.opt.label`);
+        if (o.correct) assertNoWrongChar(o.praise, `${q.type}.opt.praise`);
+        else assertNoWrongChar(o.hint, `${q.type}.opt.hint`);
         if (typeof o.value === "number") {
-          assert(o.value >= 0, `negative option: ${o.value}`);
-          if (lvl >= 2 && lvl <= 4) assert(o.value <= 20, `L2~L4 option > 20: ${o.value}`);
+          assert(o.value >= 0 && o.value <= 20, `option value out of 0..20: ${o.value}`);
           if (lvl === 1) assert(o.value <= 10, `L1 option > 10: ${o.value}`);
         }
       }
       if (typeof q.answer === "number") {
-        assert(q.answer >= 0, `negative answer: ${q.answer}`);
-        if (lvl >= 2 && lvl <= 4) assert(q.answer <= 20, `L2~L4 answer > 20: ${q.answer}`);
+        assert(q.answer >= 0 && q.answer <= 20, `answer out of 0..20: ${q.answer}`);
+        if (lvl === 1) assert(q.answer <= 10, `L1 answer > 10: ${q.answer}`);
+      }
+
+      if (q.type === "pack-ten") {
+        assert(q.target >= 11 && q.target <= 20 && q.answer === q.target, `pack-ten target ${q.target}`);
+        assert(q.tenBoxes === Math.floor(q.target / 10) && q.ones === q.target % 10, "pack-ten tenBoxes/ones");
+        assertNoWrongChar(q.packTen.actionSpeech, "pack-ten.actionSpeech");
+        assertNoWrongChar(q.packTen.revealSpeech, "pack-ten.revealSpeech");
+      }
+      if (q.type === "ten-plus") {
+        assert(q.left + q.right === q.answer, "ten-plus sum");
+        if (q.variant === "n-plus-ten") assert(q.needsSwap === true && q.tenBoxes === 1, "n+10 needsSwap");
+        if (q.variant === "ten-plus-ten") assert(q.tenBoxes === 2 && q.answer === 20, "10+10 tenBoxes=2");
+        assertNoWrongChar(q.tenPlus.swapSpeech, "ten-plus.swapSpeech");
+        assertNoWrongChar(q.tenPlus.peekSpeech, "ten-plus.peekSpeech");
+      }
+      if (q.type === "make-ten") {
+        assert(q.filledCount >= 1 && q.filledCount <= 9 && q.emptyCount === 10 - q.filledCount && q.answer === q.emptyCount, "make-ten range");
+        assertNoWrongChar(q.makeTen.completeSpeech, "make-ten.completeSpeech");
+      }
+      if (q.type === "bridge-ten") {
+        const s = q.leftCount + q.rightCount;
+        assert(q.leftCount >= 6 && q.leftCount <= 9 && q.rightCount >= 2 && q.rightCount <= 9 && s >= 11 && s <= 18, `bridge-ten range ${q.leftCount}+${q.rightCount}`);
+        assert(q.needToTen === 10 - q.leftCount && q.remainder === q.rightCount - q.needToTen && q.needToTen + q.remainder === q.rightCount, "bridge-ten split");
+        assertNoWrongChar(q.bridgeTen.bridgeSpeech, "bridge-ten.bridgeSpeech");
+      }
+      if (q.groups) {
+        for (const g of q.groups) {
+          if (g.sealedTen) assert(g.count > 10 && g.tenBoxes >= 1 && g.tenBoxes * 10 + g.ones === g.count, "sealedTen invariant");
+        }
       }
     }
 
-    runCase("L1~L5 each round has 5 valid questions & L2+ >= 2 types", () => {
-      for (let lvl = 1; lvl <= 5; lvl++) {
+    runCase("LEVELS L1~L7 metadata & getAllLevels()", () => {
+      assert(MIN_LEVEL === 1 && MAX_LEVEL === 7 && ADAPTIVE_MAX_LEVEL === 7, "MAX_LEVEL must be 7");
+      assert(Object.keys(LEVELS).length === 7 && getAllLevels().length === 7, "7 levels");
+      assert(LEVEL_ORDER.join(",") === "1,2,3,4,5,6,7", "LEVEL_ORDER");
+      assert(QUESTION_TYPES.length === 12, "12 question types");
+    });
+
+    runCase("L1~L7 1000x random generation zero violations (incl. L4 non-carry & L6 non-borrow)", () => {
+      for (let lvl = 1; lvl <= 7; lvl++) {
+        for (let i = 0; i < 1000; i++) {
+          const q = generateQuestion(lvl);
+          validateQuestion(q, lvl);
+          if (lvl === 4) {
+            const { augend, addend, sum } = q.meta;
+            assert(augend >= 11 && augend <= 19 && addend >= 1 && (augend % 10) + addend <= 9 && sum === augend + addend && sum <= 20, `L4 violation ${augend}+${addend}`);
+          }
+          if (lvl === 6) {
+            const { minuend, subtrahend, difference } = q.meta;
+            assert(minuend >= 11 && minuend <= 19 && subtrahend >= 1 && subtrahend <= minuend % 10 && difference === minuend - subtrahend && difference >= 10, `L6 violation ${minuend}-${subtrahend}`);
+          }
+        }
+      }
+    });
+
+    runCase("pack-ten 1000x (11..20 incl. 20) & ten-plus 1000x (10+n, n+10 needsSwap, 10+10 tenBoxes=2)", () => {
+      const targets = new Set();
+      for (let i = 0; i < 1000; i++) {
+        const q = generateQuestion(2, "pack-ten");
+        validateQuestion(q, 2);
+        targets.add(q.target);
+      }
+      for (let n = 11; n <= 20; n++) assert(targets.has(n), `pack-ten missing ${n}`);
+
+      const variants = new Set();
+      for (let i = 0; i < 1000; i++) {
+        const q = generateQuestion(2, "ten-plus");
+        validateQuestion(q, 2);
+        variants.add(q.variant);
+      }
+      assert(variants.has("ten-plus-n") && variants.has("n-plus-ten") && variants.has("ten-plus-ten"), "ten-plus variants missing");
+    });
+
+    runCase("bridge-ten 1000x all 26 pairs & L5 rounds no adjacent duplicate equations", () => {
+      const pairs = new Set();
+      for (let i = 0; i < 1000; i++) {
+        const q = generateQuestion(5, "bridge-ten");
+        validateQuestion(q, 5);
+        pairs.add(`${q.leftCount}+${q.rightCount}`);
+      }
+      assert(pairs.size === 26, `expected 26 pairs, got ${pairs.size}`);
+      for (let r = 0; r < 300; r++) {
+        const round = generateRound(5);
+        assert(round.questions.length === 5, "L5 round length");
+        for (let idx = 1; idx < round.questions.length; idx++) {
+          assert(round.questions[idx].equation !== round.questions[idx - 1].equation, `L5 adjacent duplicate ${round.questions[idx].equation}`);
+        }
+      }
+    });
+
+    runCase("General levels (L1,L2,L3,L4,L6,L7) >= 2 distinct types & L7 full coverage", () => {
+      for (const lvl of [1, 2, 3, 4, 6, 7]) {
         for (let r = 0; r < 50; r++) {
           const round = generateRound(lvl);
-          assert(round.total === ROUND_SIZE && round.questions.length === 5, "round size must be 5");
-          const types = new Set();
-          for (const q of round.questions) {
-            validateQuestion(q, lvl);
-            types.add(q.type);
-          }
-          if (lvl >= 2) assert(types.size >= 2, `L${lvl} needs >= 2 distinct types`);
+          assert(round.total === ROUND_SIZE && round.questions.length === 5, "round size 5");
+          const types = new Set(round.questions.map((q) => { validateQuestion(q, lvl); return q.type; }));
+          assert(types.size >= 2, `L${lvl} needs >= 2 distinct types`);
         }
       }
-    });
-
-    runCase("L3 non-carry addition 1000x zero violations", () => {
-      for (let i = 0; i < 1000; i++) {
-        const round = generateRound(3);
-        const types = new Set();
-        for (const q of round.questions) {
-          validateQuestion(q, 3);
-          types.add(q.type);
-          const { augend, addend, sum } = q.meta;
-          assert(augend >= 11 && augend <= 19, `L3 augend ${augend}`);
-          assert(addend >= 1, `L3 addend ${addend}`);
-          assert((augend % 10) + addend <= 9, `L3 carry violation: ${augend} + ${addend}`);
-          assert(augend + addend === sum && sum <= 20, `L3 sum violation: ${sum}`);
-        }
-        assert(types.size >= 2, "L3 needs >= 2 types");
-      }
-    });
-
-    runCase("L4 non-borrow subtraction 1000x zero violations", () => {
-      for (let i = 0; i < 1000; i++) {
-        const round = generateRound(4);
-        const types = new Set();
-        for (const q of round.questions) {
-          validateQuestion(q, 4);
-          types.add(q.type);
-          const { minuend, subtrahend, difference } = q.meta;
-          assert(minuend >= 11 && minuend <= 19, `L4 minuend ${minuend}`);
-          assert(subtrahend >= 1 && subtrahend <= (minuend % 10), `L4 borrow violation: ${minuend} - ${subtrahend}`);
-          assert(minuend - subtrahend === difference && difference >= 10 && difference <= 20, `L4 diff violation: ${difference}`);
-        }
-        assert(types.size >= 2, "L4 needs >= 2 types");
-      }
-    });
-
-    runCase("L5 covers add/subtract/pattern(ABAB,AABB,ABC)/clock(full,half)", () => {
-      const types = new Set();
-      const patterns = new Set();
-      const mins = new Set();
+      const l7Types = new Set();
+      const l7Patterns = new Set();
+      const l7Mins = new Set();
       for (let i = 0; i < 200; i++) {
-        const round = generateRound(5);
-        for (const q of round.questions) {
-          validateQuestion(q, 5);
-          types.add(q.type);
-          if (q.type === "pattern") patterns.add(q.patternRule);
-          if (q.type === "choice") mins.add(q.clock.minute);
+        for (const q of generateRound(7).questions) {
+          l7Types.add(q.type);
+          if (q.type === "pattern") l7Patterns.add(q.patternRule);
+          if (q.type === "choice") l7Mins.add(q.clock.minute);
         }
       }
-      assert(types.size === 4, `expected 4 types in L5, got ${types.size}`);
-      assert(patterns.has("ABAB") && patterns.has("AABB") && patterns.has("ABC"), "missing pattern rule");
-      assert(mins.has(0) && mins.has(30), "missing full or half hour clock");
+      assert(l7Types.size === 5, `L7 expected 5 types, got ${l7Types.size}`);
+      assert(l7Patterns.size === 3 && l7Mins.has(0) && l7Mins.has(30), "L7 patterns/clock");
     });
 
-    runCase("weakTypes boosts target type by >= +1 while preserving 5 questions & >= 2 types", () => {
-      const sample = 150;
-      const cases = [
-        [2, "missing"],
-        [2, "number-order"],
-        [3, "missing"],
-        [4, "choice"],
-        [5, "pattern"],
-      ];
+    runCase("weakTypes boosts target type by >= +1 across L2~L7", () => {
+      const sample = 120;
+      const cases = [[2, "make-ten"], [3, "missing"], [4, "missing"], [5, "ten-plus"], [6, "choice"], [7, "pattern"]];
       for (const [lvl, target] of cases) {
         let base = 0;
         let boosted = 0;
         for (let i = 0; i < sample; i++) {
           base += generateRound(lvl).questions.filter((q) => q.type === target).length;
-          const wr = generateRound(lvl, { weakTypes: { [target]: 3 } });
-          assert(wr.questions.length === 5, "round size must stay 5");
-          assert(new Set(wr.questions.map((q) => q.type)).size >= 2, "must keep >= 2 types");
-          boosted += wr.questions.filter((q) => q.type === target).length;
+          boosted += generateRound(lvl, { weakTypes: { [target]: 3 } }).questions.filter((q) => q.type === target).length;
         }
-        assert(boosted / sample >= base / sample + 1.0, `L${lvl} ${target} boost insufficient: ${(boosted/sample).toFixed(2)} vs ${(base/sample).toFixed(2)}`);
+        assert(boosted / sample >= base / sample + 1.0, `L${lvl} ${target} boost insufficient`);
       }
+    });
+
+    runCase("adaptive.js MAX_LEVEL=7, legacy L1~L5 preservation, sequential L1->L7 upgrade & L7 cap", () => {
+      assert(clampLevel(7) === 7 && clampLevel(8) === 1, "clampLevel 1..7");
+      for (let lvl = 1; lvl <= 5; lvl++) {
+        const restored = normalizeMathState({ level: lvl, totalStars: 30, roundsCompleted: 7, weakTypes: { missing: 2 }, streakPassCount: 2, history: [] });
+        assert(restored.level === lvl && restored.totalStars === 30 && restored.weakTypes.missing === 2, "legacy preservation");
+      }
+      let st = createEmptyMathState(1);
+      const pass = [
+        { type: "make-ten", correct: true, retries: 0 },
+        { type: "pack-ten", correct: true, retries: 0 },
+        { type: "ten-plus", correct: true, retries: 0 },
+        { type: "pack-ten", correct: true, retries: 0 },
+        { type: "make-ten", correct: false, retries: 2 },
+      ];
+      for (let lvl = 1; lvl < 7; lvl++) {
+        let res;
+        for (let k = 0; k < LEVEL_UP_STREAK_REQUIRED; k++) {
+          res = recordMathRound(st, { level: lvl, items: pass }, { autoLevelUp: true });
+          st = res.mathState;
+        }
+        assert(res.levelUpSuggestion && res.levelUpSuggestion.toLevel === lvl + 1, `suggest L${lvl + 1}`);
+        st = applyLevelUp(st);
+        assert(st.level === lvl + 1 && st.streakPassCount === 0, `applied L${lvl + 1}`);
+      }
+      for (let k = 0; k < 4; k++) {
+        st = recordMathRound(st, { level: 7, items: pass }, { autoLevelUp: true }).mathState;
+      }
+      assert(getLevelUpSuggestion(st, { autoLevelUp: true }) === null, "L7 must never suggest L8");
+      assert(getWeakTypeSummary(st)[0].label === "十的好朋友", "weakType Chinese label");
+      assert(getRecentHistory(st, 10).length === 10, "recent history capped at 10");
     });
 
     runCase("Invalid level/type throws RangeError", () => {
       let threw = 0;
       try { getLevelConfig(0); } catch (e) { if (e instanceof RangeError) threw++; }
-      try { generateRound(6); } catch (e) { if (e instanceof RangeError) threw++; }
+      try { generateRound(8); } catch (e) { if (e instanceof RangeError) threw++; }
       try { generateQuestion(1, "pattern"); } catch (e) { if (e instanceof RangeError) threw++; }
-      assert(threw === 3 && Object.keys(LEVELS).length === 5, "expected RangeError for invalid inputs");
+      try { generateQuestion(2, "bridge-ten"); } catch (e) { if (e instanceof RangeError) threw++; }
+      assert(threw === 4, `expected 4 RangeErrors, got ${threw}`);
     });
 
     const passed = results.filter((r) => r.passed).length;

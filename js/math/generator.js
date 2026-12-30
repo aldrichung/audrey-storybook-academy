@@ -1,7 +1,10 @@
-// Audrey繪本學堂 — 數學題目產生器引擎 (F1 / Issue #22)
+// Audrey繪本學堂 — 數學題目產生器引擎 (F2 / Issue #56，升級 L1～L7 與十格魔法盒 4 種新題型)
 // 純 ES Module，零 UI / DOM 相依，可供瀏覽器與 Node.js (node --test) 共用。
 
 export const ROUND_SIZE = 5;
+export const MIN_LEVEL = 1;
+export const MAX_LEVEL = 7;
+export const LEVEL_ORDER = Object.freeze([1, 2, 3, 4, 5, 6, 7]);
 
 export const QUESTION_TYPES = Object.freeze([
   "count",
@@ -12,6 +15,10 @@ export const QUESTION_TYPES = Object.freeze([
   "choice",
   "missing",
   "number-order",
+  "pack-ten",
+  "ten-plus",
+  "make-ten",
+  "bridge-ten",
 ]);
 
 export const TYPE_LABELS = Object.freeze({
@@ -23,6 +30,10 @@ export const TYPE_LABELS = Object.freeze({
   choice: "生活與時鐘",
   missing: "少了哪個數",
   "number-order": "數字排順序",
+  "pack-ten": "打包成十",
+  "ten-plus": "10 加幾魔法",
+  "make-ten": "十的好朋友",
+  "bridge-ten": "搬過去湊十",
 });
 
 export const LEVELS = Object.freeze({
@@ -39,8 +50,18 @@ export const LEVELS = Object.freeze({
   2: Object.freeze({
     level: 2,
     code: "L2",
-    title: "L2・11～20 數感探險",
-    shortDesc: "11～20 點數、順序、少了哪個數與比大小",
+    title: "L2・認識 10 與「十幾」魔法",
+    shortDesc: "打包成 10、10 加幾不用數、湊十好朋友",
+    icon: "📦",
+    types: Object.freeze(["pack-ten", "ten-plus", "make-ten"]),
+    minDistinctTypes: 2,
+    baseWeights: Object.freeze({ "pack-ten": 1, "ten-plus": 1, "make-ten": 1 }),
+  }),
+  3: Object.freeze({
+    level: 3,
+    code: "L3",
+    title: "L3・11～20 數感探險",
+    shortDesc: "11～20 封箱點數、順序、少了哪個數與比大小",
     icon: "🌿",
     types: Object.freeze(["count", "number-order", "missing", "compare"]),
     minDistinctTypes: 2,
@@ -51,37 +72,57 @@ export const LEVELS = Object.freeze({
       compare: 1,
     }),
   }),
-  3: Object.freeze({
-    level: 3,
-    code: "L3",
-    title: "L3・11～20 不進位加法",
-    shortDesc: "個位相加不超過 9 的 11～20 加法",
+  4: Object.freeze({
+    level: 4,
+    code: "L4",
+    title: "L4・11～20 不進位加法",
+    shortDesc: "1 盒 10 加散數的不進位加法",
     icon: "🌷",
     types: Object.freeze(["add", "missing", "choice"]),
     minDistinctTypes: 2,
     baseWeights: Object.freeze({ add: 3, missing: 1, choice: 1 }),
   }),
-  4: Object.freeze({
-    level: 4,
-    code: "L4",
-    title: "L4・11～20 不退位減法",
-    shortDesc: "個位足夠減的 11～20 減法",
+  5: Object.freeze({
+    level: 5,
+    code: "L5",
+    title: "L5・跨十進位魔法",
+    shortDesc: "搬過去湊滿 10 的跨十進位加法",
+    icon: "🚀",
+    types: Object.freeze(["bridge-ten", "ten-plus"]),
+    minDistinctTypes: 1,
+    baseWeights: Object.freeze({ "bridge-ten": 4, "ten-plus": 1 }),
+  }),
+  6: Object.freeze({
+    level: 6,
+    code: "L6",
+    title: "L6・11～20 不退位減法",
+    shortDesc: "個位足夠減的 11～20 不退位減法",
     icon: "🌻",
     types: Object.freeze(["subtract", "missing", "choice"]),
     minDistinctTypes: 2,
     baseWeights: Object.freeze({ subtract: 3, missing: 1, choice: 1 }),
   }),
-  5: Object.freeze({
-    level: 5,
-    code: "L5",
-    title: "L5・綜合小達人",
-    shortDesc: "加減混合、規律 ABAB/AABB/ABC、整點半點時鐘",
+  7: Object.freeze({
+    level: 7,
+    code: "L7",
+    title: "L7・綜合小達人",
+    shortDesc: "加減混合、跨十進位、規律與整點半點時鐘",
     icon: "🌟",
-    types: Object.freeze(["add", "subtract", "pattern", "choice"]),
+    types: Object.freeze(["add", "subtract", "pattern", "choice", "bridge-ten"]),
     minDistinctTypes: 2,
-    baseWeights: Object.freeze({ add: 1.5, subtract: 1.5, pattern: 1, choice: 1 }),
+    baseWeights: Object.freeze({
+      add: 1.2,
+      subtract: 1.2,
+      pattern: 1,
+      choice: 1,
+      "bridge-ten": 1.2,
+    }),
   }),
 });
+
+export function getAllLevels() {
+  return LEVEL_ORDER.map((lvl) => LEVELS[lvl]);
+}
 
 const ITEMS_CATALOG = Object.freeze([
   { emoji: "🍎", name: "蘋果", unit: "顆" },
@@ -144,6 +185,22 @@ const PRAISE_POOL = Object.freeze([
   "超級厲害！繼續加油喔！",
 ]);
 
+// All 26 valid bridge-ten pairs: a in [6..9], b in [2..9], 11 <= a + b <= 18
+const BRIDGE_TEN_PAIRS = Object.freeze(
+  (() => {
+    const list = [];
+    for (let a = 6; a <= 9; a++) {
+      for (let b = 2; b <= 9; b++) {
+        const sum = a + b;
+        if (sum >= 11 && sum <= 18) {
+          list.push(Object.freeze({ leftCount: a, rightCount: b, sum }));
+        }
+      }
+    }
+    return list;
+  })()
+);
+
 function randInt(min, max, rng) {
   return min + Math.floor(rng() * (max - min + 1));
 }
@@ -165,14 +222,34 @@ function shuffle(list, rng) {
 
 function normalizeLevel(level) {
   const num = Number(level);
-  if (!Number.isInteger(num) || num < 1 || num > 5) {
-    throw new RangeError(`Unsupported math level: ${level}. Expected integer 1..5.`);
+  if (!Number.isInteger(num) || num < MIN_LEVEL || num > MAX_LEVEL) {
+    throw new RangeError(
+      `Unsupported math level: ${level}. Expected integer ${MIN_LEVEL}..${MAX_LEVEL}.`
+    );
   }
   return num;
 }
 
 export function getLevelConfig(level) {
   return LEVELS[normalizeLevel(level)];
+}
+
+/**
+ * Builds an item group object with sealed ten-frame metadata.
+ * sealedTen is true strictly when enableSealedTen is true AND count > 10 (so tenBoxes >= 1).
+ */
+function buildItemGroup(emoji, count, enableSealedTen, extra = null) {
+  const useSealed = Boolean(enableSealedTen) && count > 10;
+  const tenBoxes = useSealed ? Math.floor(count / 10) : 0;
+  const ones = useSealed ? count % 10 : count;
+  const grp = {
+    emoji,
+    count,
+    tenBoxes,
+    ones,
+    sealedTen: useSealed && tenBoxes >= 1,
+  };
+  return extra ? { ...extra, ...grp } : grp;
 }
 
 function pickUniqueDistractors(correct, min, max, count, rng) {
@@ -203,9 +280,9 @@ function pickUniqueDistractors(correct, min, max, count, rng) {
   return chosen;
 }
 
-function buildNumericOptions(answer, min, max, unit, rng, hintBuilder) {
+function buildNumericOptions(answer, min, max, unit, rng, hintBuilder, customPraise = null) {
   const distractors = pickUniqueDistractors(answer, min, max, 2, rng);
-  const praise = pick(PRAISE_POOL, rng);
+  const praise = customPraise || pick(PRAISE_POOL, rng);
   const rawOptions = [
     {
       label: unit ? `${answer} ${unit}` : String(answer),
@@ -223,11 +300,11 @@ function buildNumericOptions(answer, min, max, unit, rng, hintBuilder) {
   return shuffle(rawOptions, rng);
 }
 
-// ---------- Non-carry L3 & Non-borrow L4 Pair Generators ----------
+// ---------- Non-carry L4 & Non-borrow L6 Pair Generators ----------
 
 /**
- * Generates (augend, addend, sum) strictly obeying L3 non-carry addition rules:
- * - augend in [11, 19] (actually [11, 18] since ones + addend <= 9 and addend >= 1)
+ * Generates (augend, addend, sum) strictly obeying L4/L7 non-carry addition rules:
+ * - augend in [11, 18]
  * - addend >= 1
  * - (augend % 10) + addend <= 9
  * - sum = augend + addend <= 20
@@ -242,7 +319,7 @@ function generateNonCarryAdditionPair(rng) {
 }
 
 /**
- * Generates (minuend, subtrahend, difference) strictly obeying L4 non-borrow subtraction rules:
+ * Generates (minuend, subtrahend, difference) strictly obeying L6/L7 non-borrow subtraction rules:
  * - minuend in [11, 19]
  * - 1 <= subtrahend <= (minuend % 10)
  * - difference = minuend - subtrahend >= 10
@@ -255,29 +332,328 @@ function generateNonBorrowSubtractionPair(rng) {
   return { minuend, subtrahend, difference, minuendOnes: ones };
 }
 
-// ---------- Per-Type Question Builders ----------
+// ---------- New Ten-Frame Question Builders (L2 / L5 / L7) ----------
+
+function buildPackTenQuestion(level, rng) {
+  const item = pick(ITEMS_CATALOG, rng);
+  // Guarantee stable coverage of target === 20 (~16%) alongside uniform 11..19
+  const target = rng() < 0.16 ? 20 : randInt(11, 19, rng);
+  const tenBoxes = Math.floor(target / 10);
+  const ones = target % 10;
+  const isTwenty = target === 20;
+  const equation = isTwenty ? "10 + 10 = ?" : `10 + ${ones} = ?`;
+  const mergedEquation = isTwenty ? "10 + 10 = 20" : `10 + ${ones} = ${target}`;
+
+  const actionSpeech = isTwenty
+    ? `啪！裝滿兩盒 10 囉！1 盒 10 加 1 盒 10，合起來是多少呢？`
+    : `啪！裝滿一盒變成 10 囉！1 盒 10 加上 ${ones} ${item.unit}散數，合起來是多少呢？`;
+  const revealSpeech = isTwenty
+    ? "10 加 10 就是 20！"
+    : `10 和 ${ones} 合體就是 ${target}！`;
+  const praise = isTwenty
+    ? `太棒了！兩盒 10 合起來就是 20！`
+    : `太棒了！1 盒 10 加 ${ones} ${item.unit}就是 ${target}！`;
+
+  return {
+    level,
+    type: "pack-ten",
+    badge: "📦 裝滿一盒變 10！",
+    prompt: `把${item.name}裝進十格點心盒，裝滿 10 ${item.unit}變一盒，全部有幾${item.unit}呢？`,
+    speakPrompt: `把${item.name}裝進十格點心盒！裝滿十${item.unit}就會封箱變成一盒十喔，全部有幾${item.unit}呢？`,
+    equation,
+    item: { emoji: item.emoji, name: item.name, unit: item.unit },
+    target,
+    tenBoxes,
+    ones,
+    packTen: {
+      emoji: item.emoji,
+      unit: item.unit,
+      itemName: item.name,
+      target,
+      tenBoxes,
+      ones,
+      isTwenty,
+      mergedEquation,
+      actionSpeech,
+      revealSpeech,
+    },
+    answer: target,
+    meta: { target, tenBoxes, ones, isTwenty },
+    options: buildNumericOptions(
+      target,
+      10,
+      20,
+      "",
+      rng,
+      () =>
+        isTwenty
+          ? "點「裝滿一盒 10！」看看有幾盒 10 喔！1 盒 10 加 1 盒 10，再試一次！"
+          : `先點「裝滿一盒 10！」，看看 1 盒 10 旁邊還有幾${item.unit}散數，合起來再選一次喔！`,
+      praise
+    ),
+  };
+}
+
+function buildTenPlusQuestion(level, rng) {
+  const item = pick(ITEMS_CATALOG, rng);
+  const roll = rng();
+  let variant;
+  let left;
+  let right;
+  let needsSwap;
+  let tenBoxes;
+  let ones;
+  let answer;
+
+  if (roll < 0.4) {
+    variant = "ten-plus-n";
+    ones = randInt(1, 9, rng);
+    left = 10;
+    right = ones;
+    needsSwap = false;
+    tenBoxes = 1;
+    answer = 10 + ones;
+  } else if (roll < 0.8) {
+    variant = "n-plus-ten";
+    ones = randInt(1, 9, rng);
+    left = ones;
+    right = 10;
+    needsSwap = true;
+    tenBoxes = 1;
+    answer = 10 + ones;
+  } else {
+    variant = "ten-plus-ten";
+    ones = 0;
+    left = 10;
+    right = 10;
+    needsSwap = false;
+    tenBoxes = 2;
+    answer = 20;
+  }
+
+  const equation = `${left} + ${right} = ?`;
+  const swappedEquation = needsSwap ? `10 + ${ones} = ?` : null;
+  const boxLabel =
+    tenBoxes === 2 ? "1 盒 + 1 盒 = 2 盒" : `1 盒 10 + ${ones} ${item.unit}`;
+
+  let prompt;
+  let speakPrompt;
+  let praise;
+  if (variant === "ten-plus-n") {
+    prompt = `1 盒封好的 10 ${item.unit}${item.name}，加上 ${ones} ${item.unit}散數，合起來有幾${item.unit}？`;
+    speakPrompt = `不用一顆一顆數喔！10 加 ${ones}，把 1 盒 10 和 ${ones} 合起來是多少呢？`;
+    praise = `超快超準！10 加 ${ones} 直接合體就是 ${answer}！`;
+  } else if (variant === "n-plus-ten") {
+    prompt = `${ones} ${item.unit}${item.name}加上 1 盒封好的 10 ${item.unit}，不用從頭數，合起來有幾${item.unit}？`;
+    speakPrompt = `不用一顆一顆數喔！${ones} 加 10 可以用交換小魔法變成 10 加 ${ones}，合起來是多少呢？`;
+    praise = `太厲害了！${ones} 加 10 交換變成 10 加 ${ones}，就是 ${answer}！`;
+  } else {
+    prompt = `左邊 1 盒 10 ${item.unit}${item.name}，右邊再加 1 盒 10 ${item.unit}，兩盒合起來有幾${item.unit}？`;
+    speakPrompt = `兩盒十合起來是多少呢？1 盒 10 加 1 盒 10，10 加 10 等於多少？`;
+    praise = `好棒！1 盒 10 加 1 盒 10 是 2 盒，就是 20！`;
+  }
+
+  const swapSpeech = needsSwap
+    ? `交換小魔法！${ones} 加 10 換成 10 加 ${ones}，答案一樣喔！`
+    : null;
+  const peekSpeech = `偷偷看一眼，這盒裡面真的有 10 ${item.unit}喔！`;
+
+  return {
+    level,
+    type: "ten-plus",
+    badge: "⚡ 10 加幾不用數",
+    prompt,
+    speakPrompt,
+    equation,
+    item: { emoji: item.emoji, name: item.name, unit: item.unit },
+    variant,
+    left,
+    right,
+    needsSwap,
+    tenBoxes,
+    ones,
+    tenPlus: {
+      emoji: item.emoji,
+      unit: item.unit,
+      itemName: item.name,
+      variant,
+      left,
+      right,
+      needsSwap,
+      tenBoxes,
+      ones,
+      swappedEquation,
+      boxLabel,
+      swapSpeech,
+      peekSpeech,
+    },
+    answer,
+    meta: {
+      operation: "add",
+      variant,
+      left,
+      right,
+      needsSwap,
+      tenBoxes,
+      ones,
+      sum: answer,
+    },
+    options: buildNumericOptions(
+      answer,
+      10,
+      20,
+      "",
+      rng,
+      () => {
+        if (needsSwap) {
+          return `試試點「🔄 交換小魔法」把 10 移到左邊變成 10 + ${ones}，再想一次喔！`;
+        }
+        if (tenBoxes === 2) {
+          return "1 盒 10 加 1 盒 10 是 2 盒十喔！想想兩個十合起來是多少，再試一次！";
+        }
+        return `把 1 盒 10 和 ${ones} ${item.unit}直接合體，不用一顆一顆數，再試一次喔！`;
+      },
+      praise
+    ),
+  };
+}
+
+function buildMakeTenQuestion(level, rng) {
+  const item = pick(ITEMS_CATALOG, rng);
+  const filledCount = randInt(1, 9, rng);
+  const emptyCount = 10 - filledCount;
+  const equation = `${filledCount} + ? = 10`;
+  const completeEquation = `${filledCount} + ${emptyCount} = 10`;
+  const completeSpeech = `太棒了！${filledCount} 和 ${emptyCount} 是十的好朋友，啪！裝滿一盒變成 10 囉！`;
+
+  return {
+    level,
+    type: "make-ten",
+    badge: "🎯 十的好朋友",
+    prompt: `盒子裡已經有 ${filledCount} ${item.unit}${item.name}，再放幾${item.unit}就能裝滿 10 ${item.unit}呢？`,
+    speakPrompt: `找找十的好朋友！盒子裡已經有 ${filledCount} ${item.unit}${item.name}，看看發光的空格，再放幾${item.unit}就能裝滿 10 ${item.unit}呢？`,
+    equation,
+    item: { emoji: item.emoji, name: item.name, unit: item.unit },
+    filledCount,
+    emptyCount,
+    makeTen: {
+      emoji: item.emoji,
+      unit: item.unit,
+      itemName: item.name,
+      filledCount,
+      emptyCount,
+      target: 10,
+      completeEquation,
+      completeSpeech,
+    },
+    answer: emptyCount,
+    meta: { filledCount, emptyCount, a: filledCount, target: 10 },
+    options: buildNumericOptions(
+      emptyCount,
+      1,
+      9,
+      "",
+      rng,
+      (picked) =>
+        `看看十格盒裡發光的空格還有幾格喔！${filledCount} 加 ${picked} 還沒剛好 10，再數數空格試一次！`,
+      completeSpeech
+    ),
+  };
+}
+
+function buildBridgeTenQuestion(level, rng) {
+  const item = pick(ITEMS_CATALOG, rng);
+  const { leftCount, rightCount, sum } = pick(BRIDGE_TEN_PAIRS, rng);
+  const needToTen = 10 - leftCount;
+  const remainder = rightCount - needToTen;
+  const originalEquation = `${leftCount} + ${rightCount} = ?`;
+  const bridgedEquation = `${leftCount} + ${rightCount} ➔ 10 + ${remainder} = ?`;
+  const bridgeSpeech = `太棒了！搬 ${needToTen} ${item.unit}過去把 ${leftCount} 補滿變成 10，右邊剩下 ${remainder} ${item.unit}，10 加 ${remainder} 是多少呢？`;
+  const praise = `超級厲害！${leftCount} 加 ${rightCount} 搬 ${needToTen} 湊成 10 加 ${remainder}，答案就是 ${sum}！`;
+
+  return {
+    level,
+    type: "bridge-ten",
+    badge: "🚀 搬過去湊十",
+    prompt: `左盒有 ${leftCount} ${item.unit}${item.name}，右邊有 ${rightCount} ${item.unit}，搬過去湊滿 10 ${item.unit}，合起來有幾${item.unit}呢？`,
+    speakPrompt: `用湊十魔法算算看！${leftCount} 加 ${rightCount}，把右邊的${item.name}搬過去補滿 10 ${item.unit}，合起來是多少呢？`,
+    equation: originalEquation,
+    item: { emoji: item.emoji, name: item.name, unit: item.unit },
+    leftCount,
+    rightCount,
+    needToTen,
+    remainder,
+    bridgeTen: {
+      emoji: item.emoji,
+      unit: item.unit,
+      itemName: item.name,
+      leftCount,
+      rightCount,
+      needToTen,
+      remainder,
+      originalEquation,
+      bridgedEquation,
+      bridgeSpeech,
+    },
+    answer: sum,
+    meta: {
+      operation: "bridge-ten",
+      augend: leftCount,
+      addend: rightCount,
+      leftCount,
+      rightCount,
+      needToTen,
+      remainder,
+      sum,
+    },
+    options: buildNumericOptions(
+      sum,
+      11,
+      20,
+      "",
+      rng,
+      () =>
+        `點「✨ 搬過去湊滿 10！」看看喔！先搬 ${needToTen} ${item.unit}把 ${leftCount} 補成 10，右邊剩下 ${remainder} ${item.unit}，10 加 ${remainder} 是多少呢？`,
+      praise
+    ),
+  };
+}
+
+// ---------- Existing Question Builders (Updated for L1/L3/L4/L6/L7 & Sealed Ten-Frame) ----------
 
 function buildCountQuestion(level, rng) {
   const item = pick(ITEMS_CATALOG, rng);
-  const minVal = level === 1 ? 2 : 11;
-  const maxVal = level === 1 ? 10 : 20;
+  const isL1 = level === 1;
+  const minVal = isL1 ? 2 : 11;
+  const maxVal = isL1 ? 10 : 20;
   const count = randInt(minVal, maxVal, rng);
-  const optMin = level === 1 ? 1 : 10;
-  const optMax = level === 1 ? 10 : 20;
+  const optMin = isL1 ? 1 : 10;
+  const optMax = isL1 ? 10 : 20;
+  const sealedTenFrame = !isL1 && count > 10;
 
   return {
     level,
     type: "count",
     badge: "🔢 點數數數",
-    prompt: `點一點畫面上的${item.name}，總共有幾${item.unit}呢？`,
-    speakPrompt: `一起來數數看！點一點畫面上的${item.name}，總共有幾${item.unit}呢？`,
-    groups: [{ emoji: item.emoji, count }],
+    prompt: sealedTenFrame
+      ? `先看看有幾盒 10，再數數散開的${item.name}，總共有幾${item.unit}呢？`
+      : `點一點畫面上的${item.name}，總共有幾${item.unit}呢？`,
+    speakPrompt: sealedTenFrame
+      ? `先看封好的 10 盒，再數旁邊散開的${item.name}，總共有幾${item.unit}呢？`
+      : `一起來數數看！點一點畫面上的${item.name}，總共有幾${item.unit}呢？`,
+    sealedTenFrame,
+    groups: [buildItemGroup(item.emoji, count, sealedTenFrame)],
     answer: count,
-    meta: { count, itemName: item.name },
+    meta: {
+      count,
+      itemName: item.name,
+      tenBoxes: sealedTenFrame ? Math.floor(count / 10) : 0,
+      ones: sealedTenFrame ? count % 10 : count,
+    },
     options: buildNumericOptions(count, optMin, optMax, item.unit, rng, (picked, ans) =>
       picked < ans
-        ? `再多數幾個喔！試著一個一個點點看，不只 ${picked} ${item.unit} 喔！`
-        : `好像多算了一點點喔！慢慢一個一個點${item.name}再數一次！`
+        ? `再多數幾個喔！試著看看 10 盒和散開的${item.name}，不只 ${picked} ${item.unit} 喔！`
+        : `好像多算了一點點喔！慢慢再數一次${item.name}！`
     ),
   };
 }
@@ -290,8 +666,9 @@ function buildAddQuestion(level, rng) {
   let onesSum;
   let optMin;
   let optMax;
+  const isL1 = level === 1;
 
-  if (level === 1) {
+  if (isL1) {
     a = randInt(1, 8, rng);
     b = randInt(1, 10 - a, rng);
     sum = a + b;
@@ -308,6 +685,8 @@ function buildAddQuestion(level, rng) {
     optMax = 20;
   }
 
+  const sealedTenFrame = !isL1 && a > 10;
+
   return {
     level,
     type: "add",
@@ -315,15 +694,16 @@ function buildAddQuestion(level, rng) {
     prompt: `左邊有 ${a} ${item.unit}${item.name}，加上右邊 ${b} ${item.unit}，合起來有幾${item.unit}？`,
     speakPrompt: `算算看！${a} 加 ${b} 等於多少？左邊有 ${a} ${item.unit}${item.name}，再加上 ${b} ${item.unit}，合起來有幾${item.unit}呢？`,
     equation: `${a} + ${b} = ?`,
+    sealedTenFrame,
     groups: [
-      { emoji: item.emoji, count: a },
-      { emoji: item.emoji, count: b },
+      buildItemGroup(item.emoji, a, sealedTenFrame),
+      buildItemGroup(item.emoji, b, false),
     ],
     answer: sum,
     meta: { operation: "add", augend: a, addend: b, sum, onesSum },
     options: buildNumericOptions(sum, optMin, optMax, "", rng, (picked, ans) =>
-      level >= 3
-        ? `先算個位數 ${a % 10} 加 ${b}，再加上 10 喔！答案不是 ${picked}，再試一次！`
+      level >= 4
+        ? `先保留 1 盒 10，算散數 ${a % 10} 加 ${b}，再合起來喔！不是 ${picked}，再試一次！`
         : `把兩邊的${item.name}合起來慢慢數一數，答案比 ${picked < ans ? `${picked} 再多一點` : `${picked} 再少一點`}喔！`
     ),
   };
@@ -371,7 +751,7 @@ function buildSubtractQuestion(level, rng) {
       minuendOnes: a % 10,
     },
     options: buildNumericOptions(diff, optMin, optMax, "", rng, (picked) =>
-      level >= 4
+      level >= 6
         ? `先用個位數 ${a % 10} 減掉 ${b}，十位數還是 10 喔！不是 ${picked}，再算一次看看！`
         : `數一數沒有被打叉的${item.name}還有幾${item.unit}喔！不是 ${picked}，再試一次！`
     ),
@@ -440,9 +820,10 @@ function buildCompareQuestion(level, rng) {
     badge: "⚖️ 比大小小任務",
     prompt: `比一比左右兩邊的${item.name}，哪一邊${questionWord}呢？`,
     speakPrompt: `比一比！左邊有 ${leftCount} ${item.unit}${item.name}，右邊有 ${rightCount} ${item.unit}${item.name}，哪一邊${questionWord}呢？`,
+    sealedTenFrame: true,
     compareGroups: [
-      { label: `左邊盤子（${leftCount}）`, emoji: item.emoji, count: leftCount },
-      { label: `右邊盤子（${rightCount}）`, emoji: item.emoji, count: rightCount },
+      buildItemGroup(item.emoji, leftCount, true, { label: `左邊盤子（${leftCount}）` }),
+      buildItemGroup(item.emoji, rightCount, true, { label: `右邊盤子（${rightCount}）` }),
     ],
     answer: correctSide,
     meta: { leftCount, rightCount, askMore },
@@ -451,8 +832,8 @@ function buildCompareQuestion(level, rng) {
 }
 
 function buildMissingQuestion(level, rng) {
-  if (level === 2) {
-    // 11~20 sequence with one missing number
+  if (level === 3) {
+    // L3 (was L2): 11~20 sequence with one missing number
     const start = randInt(11, 16, rng);
     const seqLen = 5; // stays within [11..20]
     const fullSeq = Array.from({ length: seqLen }, (_, idx) => start + idx);
@@ -475,8 +856,8 @@ function buildMissingQuestion(level, rng) {
     };
   }
 
-  if (level === 3) {
-    // Non-carry addition missing addend: a + ? = sum
+  if (level === 4) {
+    // L4 (was L3): Non-carry addition missing addend: a + ? = sum
     const pair = generateNonCarryAdditionPair(rng);
     const { augend, addend, sum, onesSum } = pair;
     return {
@@ -495,7 +876,7 @@ function buildMissingQuestion(level, rng) {
     };
   }
 
-  // level === 4: Non-borrow subtraction missing subtrahend: a - ? = diff
+  // L6 (was L4): Non-borrow subtraction missing subtrahend: a - ? = diff
   const pair = generateNonBorrowSubtractionPair(rng);
   const { minuend, subtrahend, difference, minuendOnes } = pair;
   return {
@@ -649,8 +1030,8 @@ function buildPatternQuestion(level, rng) {
 }
 
 function buildChoiceQuestion(level, rng) {
-  if (level === 3) {
-    // Contextual non-carry addition choice question
+  if (level === 4) {
+    // L4 (was L3): Contextual non-carry addition choice question with sealed ten-frame groups
     const item = pick(ITEMS_CATALOG, rng);
     const { augend, addend, sum, onesSum } = generateNonCarryAdditionPair(rng);
     return {
@@ -661,16 +1042,21 @@ function buildChoiceQuestion(level, rng) {
       speakPrompt: `聽題目喔！籃子裡原本有 ${augend} ${item.unit}${item.name}，又放進 ${addend} ${item.unit}，現在一共有幾${item.unit}呢？`,
       visualItems: [item.emoji, `${augend} + ${addend} = ?`],
       equation: `${augend} + ${addend} = ?`,
+      sealedTenFrame: true,
+      groups: [
+        buildItemGroup(item.emoji, augend, true),
+        buildItemGroup(item.emoji, addend, false),
+      ],
       answer: sum,
       meta: { operation: "add", augend, addend, sum, onesSum },
       options: buildNumericOptions(sum, 11, 20, item.unit, rng, (picked) =>
-        `想想看 ${augend} 加 ${addend}，先算個位 ${augend % 10} 加 ${addend} 喔！不是 ${picked} ${item.unit}，再試一次！`
+        `想想看 ${augend} 加 ${addend}，先保留 1 盒 10，算散數 ${augend % 10} 加 ${addend} 喔！不是 ${picked} ${item.unit}，再試一次！`
       ),
     };
   }
 
-  if (level === 4) {
-    // Contextual non-borrow subtraction choice question
+  if (level === 6) {
+    // L6 (was L4): Contextual non-borrow subtraction choice question
     const item = pick(ITEMS_CATALOG, rng);
     const { minuend, subtrahend, difference, minuendOnes } = generateNonBorrowSubtractionPair(rng);
     return {
@@ -695,7 +1081,7 @@ function buildChoiceQuestion(level, rng) {
     };
   }
 
-  // level === 5: Full-hour & half-hour clock reading
+  // L7 (was L5): Full-hour & half-hour clock reading
   const hour = randInt(1, 12, rng);
   const minute = rng() < 0.5 ? 0 : 30;
   const formatTime = (h, m) => (m === 0 ? `${h} 點整` : `${h} 點半`);
@@ -706,7 +1092,6 @@ function buildChoiceQuestion(level, rng) {
 
   const distractorTimes = [];
   const candidateTimes = [];
-  // Opposite half/full at same hour + nearby hours
   candidateTimes.push({ h: hour, m: minute === 0 ? 30 : 0 });
   const hPlus = hour === 12 ? 1 : hour + 1;
   const hMinus = hour === 1 ? 12 : hour - 1;
@@ -778,37 +1163,34 @@ export function generateQuestion(level, type, options = {}) {
     );
   }
 
-  let q;
   switch (resolvedType) {
     case "count":
-      q = buildCountQuestion(lvl, rng);
-      break;
+      return buildCountQuestion(lvl, rng);
     case "add":
-      q = buildAddQuestion(lvl, rng);
-      break;
+      return buildAddQuestion(lvl, rng);
     case "subtract":
-      q = buildSubtractQuestion(lvl, rng);
-      break;
+      return buildSubtractQuestion(lvl, rng);
     case "compare":
-      q = buildCompareQuestion(lvl, rng);
-      break;
+      return buildCompareQuestion(lvl, rng);
     case "missing":
-      q = buildMissingQuestion(lvl, rng);
-      break;
+      return buildMissingQuestion(lvl, rng);
     case "number-order":
-      q = buildNumberOrderQuestion(lvl, rng);
-      break;
+      return buildNumberOrderQuestion(lvl, rng);
     case "pattern":
-      q = buildPatternQuestion(lvl, rng);
-      break;
+      return buildPatternQuestion(lvl, rng);
     case "choice":
-      q = buildChoiceQuestion(lvl, rng);
-      break;
+      return buildChoiceQuestion(lvl, rng);
+    case "pack-ten":
+      return buildPackTenQuestion(lvl, rng);
+    case "ten-plus":
+      return buildTenPlusQuestion(lvl, rng);
+    case "make-ten":
+      return buildMakeTenQuestion(lvl, rng);
+    case "bridge-ten":
+      return buildBridgeTenQuestion(lvl, rng);
     default:
       throw new RangeError(`Unknown question type: ${resolvedType}`);
   }
-
-  return q;
 }
 
 function normalizeWeakTypes(weakTypes, allowedTypes) {
@@ -848,28 +1230,26 @@ function planRoundTypes(levelConfig, count, weakTypes, rng) {
   const weakMap = normalizeWeakTypes(weakTypes, allowed);
   const weakKeys = Object.keys(weakMap).sort((a, b) => weakMap[b] - weakMap[a]);
 
-  // Compute expected baseline count per type (without weakTypes) so weak-type boosting guarantees +1 over baseline
   const totalBaseWeight = allowed.reduce((acc, t) => acc + (levelConfig.baseWeights[t] || 1), 0);
   const selected = [];
 
   if (weakKeys.length > 0 && count >= 2) {
-    // Boost the top weak type by at least +1 over its expected baseline share,
-    // while reserving at least 1 slot for another type so minDistinctTypes >= 2 is always satisfied.
     const primaryWeak = weakKeys[0];
-    const expectedBaseline = Math.ceil((count * (levelConfig.baseWeights[primaryWeak] || 1)) / totalBaseWeight);
-    const boostedCount = Math.min(count - 1, Math.max(2, expectedBaseline + 1));
+    const expectedBaseline = Math.ceil(
+      (count * (levelConfig.baseWeights[primaryWeak] || 1)) / totalBaseWeight
+    );
+    const maxForPrimary = levelConfig.minDistinctTypes >= 2 ? count - 1 : count;
+    const boostedCount = Math.min(maxForPrimary, Math.max(2, expectedBaseline + 1));
     for (let i = 0; i < boostedCount; i++) {
       selected.push(primaryWeak);
     }
 
-    // Reserve at least 1 non-primary type for variety (essential for L2~L5 >= 2 distinct types)
     const otherTypes = allowed.filter((t) => t !== primaryWeak);
-    if (otherTypes.length > 0 && selected.length < count) {
+    if (levelConfig.minDistinctTypes >= 2 && otherTypes.length > 0 && selected.length < count) {
       const secondaryWeak = weakKeys.find((t) => t !== primaryWeak);
       selected.push(secondaryWeak || pick(otherTypes, rng));
     }
 
-    // Fill any remaining slots with boosted weighted random draw
     const combinedWeights = {};
     for (const t of allowed) {
       combinedWeights[t] = (levelConfig.baseWeights[t] || 1) + (weakMap[t] || 0) * 2.5;
@@ -878,11 +1258,10 @@ function planRoundTypes(levelConfig, count, weakTypes, rng) {
       selected.push(pickWeightedType(allowed, combinedWeights, rng));
     }
   } else {
-    // Standard balanced round (no weakTypes): guarantee variety across level types
-    if (levelConfig.level === 3 || levelConfig.level === 4) {
-      const primaryType = levelConfig.level === 3 ? "add" : "subtract";
+    // Standard balanced round (no weakTypes)
+    if (levelConfig.level === 4 || levelConfig.level === 6) {
+      const primaryType = levelConfig.level === 4 ? "add" : "subtract";
       const secondaryTypes = allowed.filter((t) => t !== primaryType);
-      // 3 core calculation + 2 varied forms (missing / choice)
       const primaryCount = Math.min(count - 1, 3);
       for (let i = 0; i < primaryCount; i++) selected.push(primaryType);
       const shuffledSecondary = shuffle(secondaryTypes, rng);
@@ -891,8 +1270,13 @@ function planRoundTypes(levelConfig, count, weakTypes, rng) {
         selected.push(shuffledSecondary[idx % shuffledSecondary.length]);
         idx++;
       }
+    } else if (levelConfig.level === 5) {
+      // L5: bridge-ten primary (4/5), supplemented by ten-plus (1/5)
+      const bridgeCount = count >= 2 ? Math.max(1, count - 1) : count;
+      for (let i = 0; i < bridgeCount; i++) selected.push("bridge-ten");
+      while (selected.length < count) selected.push("ten-plus");
     } else {
-      // L1, L2, L5: cover distinct types first, then weighted fill
+      // L1, L2, L3, L7: cover distinct types first, then weighted fill
       const shuffledAllowed = shuffle(allowed, rng);
       for (const t of shuffledAllowed) {
         if (selected.length < count) selected.push(t);
@@ -907,15 +1291,39 @@ function planRoundTypes(levelConfig, count, weakTypes, rng) {
   const distinct = new Set(selected);
   if (allowed.length >= 2 && count >= 2 && distinct.size < levelConfig.minDistinctTypes) {
     const existing = selected[0];
-    const alt = pick(allowed.filter((t) => t !== existing), rng);
+    const alt = pick(
+      allowed.filter((t) => t !== existing),
+      rng
+    );
     selected[selected.length - 1] = alt;
   }
 
   return shuffle(selected, rng);
 }
 
+function getEquationKey(q) {
+  if (q.type === "bridge-ten") {
+    return `bridge-ten:${q.leftCount}+${q.rightCount}`;
+  }
+  if (q.type === "ten-plus") {
+    return `ten-plus:${q.left}+${q.right}`;
+  }
+  if (q.type === "pack-ten") {
+    return `pack-ten:${q.target}`;
+  }
+  if (q.type === "make-ten") {
+    return `make-ten:${q.filledCount}+${q.emptyCount}`;
+  }
+  if (q.equation) {
+    return `${q.type}:${q.equation}`;
+  }
+  return "";
+}
+
 function getQuestionSignature(q) {
-  return `${q.type}|${q.equation || ""}|${q.answer}|${JSON.stringify(q.sequence || q.numbers || q.groups || q.compareGroups || q.clock || "")}`;
+  return `${q.type}|${q.equation || ""}|${q.answer}|${JSON.stringify(
+    q.sequence || q.numbers || q.groups || q.compareGroups || q.clock || q.target || ""
+  )}`;
 }
 
 export function generateRound(level, options = {}) {
@@ -926,17 +1334,27 @@ export function generateRound(level, options = {}) {
   const plannedTypes = planRoundTypes(cfg, count, options.weakTypes, rng);
 
   const seen = new Set();
+  let prevEqKey = "";
+
   const questions = plannedTypes.map((type, index) => {
     let q = null;
-    for (let attempt = 0; attempt < 12; attempt++) {
+    for (let attempt = 0; attempt < 24; attempt++) {
       const candidate = generateQuestion(lvl, type, { rng });
       const sig = getQuestionSignature(candidate);
+      const eqKey = getEquationKey(candidate);
+      const sameAdjacentEq = Boolean(prevEqKey && eqKey && eqKey === prevEqKey);
       q = candidate;
-      if (!seen.has(sig)) {
+      if (!seen.has(sig) && !sameAdjacentEq) {
+        seen.add(sig);
+        break;
+      }
+      // If all signatures were somehow seen, still avoid adjacent identical equation
+      if (attempt >= 16 && !sameAdjacentEq) {
         seen.add(sig);
         break;
       }
     }
+    prevEqKey = getEquationKey(q);
     return {
       id: `L${lvl}-Q${index + 1}-${q.type}`,
       index: index + 1,

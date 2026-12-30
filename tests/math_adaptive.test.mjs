@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   LEVEL_UP_STREAK_REQUIRED,
+  MAX_LEVEL,
   applyLevelUp,
+  clampLevel,
   createEmptyMathState,
   getLevelUpSuggestion,
   getRecentHistory,
   getWeakTypeSummary,
+  normalizeMathState,
   recordMathRound,
 } from "../js/math/adaptive.js";
 import { generateRound } from "../js/math/generator.js";
@@ -15,19 +18,67 @@ function makeItems(specs) {
   return specs.map(([type, correct, retries = 0]) => ({ type, correct, retries }));
 }
 
-test("recordMathRound records history, retries, and boosts weakTypes for wrong/retried questions", () => {
+test("MAX_LEVEL is 7 and legacy audrey.progress.v2 L1~L5 math states load losslessly", () => {
+  assert.equal(MAX_LEVEL, 7);
+  assert.equal(clampLevel(7), 7);
+  assert.equal(clampLevel(8), 1);
+  assert.equal(clampLevel(0), 1);
+
+  for (let legacyLevel = 1; legacyLevel <= 5; legacyLevel++) {
+    const legacyRaw = {
+      level: legacyLevel,
+      totalStars: 42,
+      roundsCompleted: 11,
+      lastPlayed: "2026-12-28T09:00:00.000Z",
+      history: [
+        {
+          date: "2026-12-28T09:00:00.000Z",
+          level: legacyLevel,
+          total: 5,
+          correct: 4,
+          accuracy: 80,
+          stars: 4,
+          wrongTypes: ["missing"],
+          items: makeItems([
+            ["missing", false, 2],
+            ["count", true, 0],
+            ["count", true, 0],
+            ["compare", true, 0],
+            ["number-order", true, 0],
+          ]),
+        },
+      ],
+      weakTypes: { missing: 3, compare: 1 },
+      streakPassCount: 2,
+    };
+
+    const restored = normalizeMathState(legacyRaw);
+    assert.equal(restored.level, legacyLevel, `legacy L${legacyLevel} must remain intact`);
+    assert.equal(restored.totalStars, 42);
+    assert.equal(restored.roundsCompleted, 11);
+    assert.equal(restored.streakPassCount, 2);
+    assert.equal(restored.history.length, 1);
+    assert.deepEqual(restored.weakTypes, { missing: 3, compare: 1 });
+
+    // Even when legacy weakTypes contains types not in the new L2, generateRound(2) must not crash
+    const safeRound = generateRound(restored.level, { weakTypes: restored.weakTypes });
+    assert.equal(safeRound.questions.length, 5);
+  }
+});
+
+test("recordMathRound records history, retries, and boosts weakTypes including new L2/L5 types", () => {
   const initial = createEmptyMathState(2);
   const { mathState, roundRecord, levelUpSuggestion } = recordMathRound(
     initial,
     {
       level: 2,
-      date: "2026-12-25T10:00:00.000Z",
+      date: "2026-12-31T10:00:00.000Z",
       items: makeItems([
-        ["missing", false, 2],
-        ["compare", true, 1],
-        ["count", true, 0],
-        ["number-order", true, 0],
-        ["count", true, 0],
+        ["make-ten", false, 2],
+        ["ten-plus", true, 1],
+        ["pack-ten", true, 0],
+        ["pack-ten", true, 0],
+        ["ten-plus", true, 0],
       ]),
     },
     { autoLevelUp: true }
@@ -39,22 +90,26 @@ test("recordMathRound records history, retries, and boosts weakTypes for wrong/r
   assert.equal(mathState.totalStars, 4);
   assert.equal(mathState.roundsCompleted, 1);
   assert.equal(mathState.history.length, 1);
-  assert.equal(mathState.weakTypes.missing, 2);
-  assert.equal(mathState.weakTypes.compare, 1);
-  assert.equal(mathState.weakTypes.count, undefined);
+  assert.equal(mathState.weakTypes["make-ten"], 2);
+  assert.equal(mathState.weakTypes["ten-plus"], 1);
+  assert.equal(mathState.weakTypes["pack-ten"], undefined);
   assert.equal(mathState.streakPassCount, 1);
   assert.equal(levelUpSuggestion, null);
 
-  // Feed recorded weakTypes into next round generator -> missing must appear boosted (+1 over baseline)
+  const summary = getWeakTypeSummary(mathState);
+  assert.equal(summary[0].type, "make-ten");
+  assert.equal(summary[0].label, "十的好朋友");
+
+  // Feed recorded weakTypes into next L2 round -> make-ten must be boosted by >= +1 over baseline
   let baseCount = 0;
   let weakCount = 0;
   const N = 120;
   for (let i = 0; i < N; i++) {
-    baseCount += generateRound(2).questions.filter((q) => q.type === "missing").length;
+    baseCount += generateRound(2).questions.filter((q) => q.type === "make-ten").length;
     const nextRound = generateRound(2, { weakTypes: mathState.weakTypes });
     assert.equal(nextRound.questions.length, 5);
     assert.ok(new Set(nextRound.questions.map((q) => q.type)).size >= 2);
-    weakCount += nextRound.questions.filter((q) => q.type === "missing").length;
+    weakCount += nextRound.questions.filter((q) => q.type === "make-ten").length;
   }
   assert.ok(
     weakCount / N >= baseCount / N + 1.0,
@@ -63,9 +118,9 @@ test("recordMathRound records history, retries, and boosts weakTypes for wrong/r
 });
 
 test("First-try correct answers gradually decay weakTypes back to zero", () => {
-  let state = createEmptyMathState(3);
+  let state = createEmptyMathState(4);
   state = recordMathRound(state, {
-    level: 3,
+    level: 4,
     items: makeItems([
       ["missing", false, 2],
       ["add", true, 0],
@@ -76,9 +131,8 @@ test("First-try correct answers gradually decay weakTypes back to zero", () => {
   }).mathState;
   assert.equal(state.weakTypes.missing, 2);
 
-  // Round 2: missing solved on first try twice -> decays 2 -> 0 (removed)
   state = recordMathRound(state, {
-    level: 3,
+    level: 4,
     items: makeItems([
       ["missing", true, 0],
       ["missing", true, 0],
@@ -91,81 +145,79 @@ test("First-try correct answers gradually decay weakTypes back to zero", () => {
   assert.equal(getWeakTypeSummary(state).length, 0);
 });
 
-test("3 consecutive rounds >= 80% triggers auto level-up suggestion; < 80% resets streak", () => {
-  let state = createEmptyMathState(2);
+test("3 consecutive rounds >= 80% upgrades sequentially through L1~L7; L7 never suggests L8", () => {
+  let state = createEmptyMathState(1);
   const passItems = makeItems([
     ["count", true, 0],
-    ["compare", true, 0],
-    ["missing", true, 0],
-    ["number-order", true, 0],
+    ["add", true, 0],
+    ["subtract", true, 0],
+    ["add", true, 0],
     ["count", false, 2], // 4/5 = 80%
   ]);
   const failItems = makeItems([
     ["count", true, 0],
-    ["compare", true, 0],
-    ["missing", true, 0],
-    ["number-order", false, 2],
+    ["add", true, 0],
+    ["subtract", true, 0],
+    ["add", false, 2],
     ["count", false, 2], // 3/5 = 60%
   ]);
 
-  // 2 passes -> not yet suggested
-  state = recordMathRound(state, { level: 2, items: passItems }, { autoLevelUp: true }).mathState;
-  let res = recordMathRound(state, { level: 2, items: passItems }, { autoLevelUp: true });
-  state = res.mathState;
+  // Verify fail resets streak
+  state = recordMathRound(state, { level: 1, items: passItems }, { autoLevelUp: true }).mathState;
+  state = recordMathRound(state, { level: 1, items: passItems }, { autoLevelUp: true }).mathState;
   assert.equal(state.streakPassCount, 2);
-  assert.equal(res.levelUpSuggestion, null);
-
-  // Fail breaks streak -> resets to 0
-  res = recordMathRound(state, { level: 2, items: failItems }, { autoLevelUp: true });
-  state = res.mathState;
+  state = recordMathRound(state, { level: 1, items: failItems }, { autoLevelUp: true }).mathState;
   assert.equal(state.streakPassCount, 0);
-  assert.equal(res.levelUpSuggestion, null);
 
-  // Now 3 consecutive >= 80% rounds -> triggers suggestion to L3
-  for (let i = 1; i <= LEVEL_UP_STREAK_REQUIRED; i++) {
-    res = recordMathRound(state, { level: 2, items: passItems }, { autoLevelUp: true });
-    state = res.mathState;
-    if (i < LEVEL_UP_STREAK_REQUIRED) {
-      assert.equal(res.levelUpSuggestion, null);
-    } else {
-      assert.ok(res.levelUpSuggestion, "expected level-up suggestion on 3rd consecutive >=80% round");
-      assert.equal(res.levelUpSuggestion.fromLevel, 2);
-      assert.equal(res.levelUpSuggestion.toLevel, 3);
+  // Climb from L1 -> L2 -> L3 -> L4 -> L5 -> L6 -> L7
+  for (let currentLevel = 1; currentLevel < MAX_LEVEL; currentLevel++) {
+    let res = null;
+    for (let i = 1; i <= LEVEL_UP_STREAK_REQUIRED; i++) {
+      res = recordMathRound(state, { level: currentLevel, items: passItems }, { autoLevelUp: true });
+      state = res.mathState;
+      if (i < LEVEL_UP_STREAK_REQUIRED) {
+        assert.equal(res.levelUpSuggestion, null);
+      } else {
+        assert.ok(res.levelUpSuggestion, `expected level-up suggestion from L${currentLevel}`);
+        assert.equal(res.levelUpSuggestion.fromLevel, currentLevel);
+        assert.equal(res.levelUpSuggestion.toLevel, currentLevel + 1);
+        assert.equal(res.levelUpSuggestion.toCode, `L${currentLevel + 1}`);
+      }
     }
+    state = applyLevelUp(state);
+    assert.equal(state.level, currentLevel + 1);
+    assert.equal(state.streakPassCount, 0);
   }
 
-  // Applying level-up advances level and resets streak
-  const upgraded = applyLevelUp(state, 3);
-  assert.equal(upgraded.level, 3);
-  assert.equal(upgraded.streakPassCount, 0);
+  assert.equal(state.level, 7);
+
+  // At L7 (max level), never suggest upgrading even with 4+ streak
+  for (let i = 0; i < 4; i++) {
+    const res = recordMathRound(state, { level: 7, items: passItems }, { autoLevelUp: true });
+    state = res.mathState;
+    assert.equal(res.levelUpSuggestion, null);
+  }
+  assert.equal(getLevelUpSuggestion(state, { autoLevelUp: true }), null);
 });
 
-test("Disabling settings.autoLevelUp suppresses level-up suggestion; L5 never suggests L6", () => {
-  let state = createEmptyMathState(3);
+test("Disabling settings.autoLevelUp suppresses level-up suggestion until re-enabled", () => {
+  let state = createEmptyMathState(5);
   const perfectItems = makeItems([
-    ["add", true, 0],
-    ["add", true, 0],
-    ["add", true, 0],
-    ["missing", true, 0],
-    ["choice", true, 0],
+    ["bridge-ten", true, 0],
+    ["bridge-ten", true, 0],
+    ["bridge-ten", true, 0],
+    ["bridge-ten", true, 0],
+    ["ten-plus", true, 0],
   ]);
 
   for (let i = 0; i < 3; i++) {
-    state = recordMathRound(state, { level: 3, items: perfectItems }, { autoLevelUp: false }).mathState;
+    state = recordMathRound(state, { level: 5, items: perfectItems }, { autoLevelUp: false }).mathState;
   }
 
   assert.equal(state.streakPassCount, 3);
   assert.equal(getLevelUpSuggestion(state, { autoLevelUp: false }), null);
-  // Turning it back on should immediately surface suggestion
   const restored = getLevelUpSuggestion(state, { autoLevelUp: true });
-  assert.ok(restored && restored.toLevel === 4);
-
-  // At L5 (max level), never suggest upgrading even with 3+ streak
-  let maxState = createEmptyMathState(5);
-  for (let i = 0; i < 4; i++) {
-    maxState = recordMathRound(maxState, { level: 5, items: perfectItems }, { autoLevelUp: true }).mathState;
-  }
-  assert.equal(getLevelUpSuggestion(maxState, { autoLevelUp: true }), null);
+  assert.ok(restored && restored.toLevel === 6 && restored.toCode === "L6");
 });
 
 test("getRecentHistory returns at most 10 latest rounds in reverse chronological order", () => {
