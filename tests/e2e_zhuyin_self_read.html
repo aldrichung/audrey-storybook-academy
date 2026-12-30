@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <title>Zhuyin Self-Read Before Listen E2E Harness (Issue #55 / #58)</title>
+  <style>
+    body { margin: 0; padding: 0; }
+    #appFrame {
+      width: 1024px;
+      height: 768px;
+      border: none;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <iframe id="appFrame" src="about:blank"></iframe>
+  <pre id="zhuyinE2eOutput">RUNNING...</pre>
+
+  <script type="module">
+    const params = new URLSearchParams(window.location.search);
+    const vpWidth = Math.max(320, Number(params.get("width")) || 1024);
+    const vpHeight = Math.max(568, Number(params.get("height")) || 768);
+    const frame = document.getElementById("appFrame");
+    frame.style.width = `${vpWidth}px`;
+    frame.style.height = `${vpHeight}px`;
+
+    const checks = [];
+
+    function assert(cond, msg) {
+      if (!cond) throw new Error(msg || "Assertion failed");
+    }
+
+    async function runCheck(name, fn) {
+      try {
+        await fn();
+        checks.push({ name, passed: true });
+      } catch (err) {
+        checks.push({
+          name,
+          passed: false,
+          error: err && err.message ? err.message : String(err),
+        });
+      }
+    }
+
+    function wait(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function waitFor(predicate, timeoutMs = 6000, stepMs = 40) {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const val = predicate();
+        if (val) return val;
+        await wait(stepMs);
+      }
+      throw new Error("Timed out waiting for condition");
+    }
+
+    function checkStoryLayoutAndButtons(win, doc, label) {
+      const docEl = win.document.documentElement;
+      assert(
+        docEl.scrollWidth <= win.innerWidth + 1,
+        `${label} (${vpWidth}x${vpHeight}): horizontal overflow (${docEl.scrollWidth} > ${win.innerWidth})`
+      );
+      const btns = Array.from(doc.querySelectorAll("#storyScreen .act-btn, #readWholePageBtn"));
+      assert(btns.length > 0, `${label}: expected story action buttons`);
+      for (const btn of btns) {
+        const st = win.getComputedStyle(btn);
+        if (st.display === "none" || st.visibility === "hidden") continue;
+        const rect = btn.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) continue;
+        assert(
+          rect.height >= 48,
+          `${label} (${vpWidth}x${vpHeight}): button "${btn.textContent.trim()}" height < 48px (${Math.round(rect.height)}px)`
+        );
+      }
+    }
+
+    // Load manifest dynamically to locate real zhuyin, math, and story lessons
+    const manifestResp = await fetch("../lessons/manifest.json");
+    const manifest = await manifestResp.json();
+    const zhuyinLesson = manifest.lessons.find((l) => l.subject === "zhuyin");
+    const mathLesson = manifest.lessons.find((l) => l.subject === "math");
+    const storyLesson = manifest.lessons.find((l) => l.subject === "story");
+    assert(zhuyinLesson && mathLesson && storyLesson, "manifest must contain zhuyin, math, and story lessons");
+
+    localStorage.clear();
+
+    let uncaughtErrors = [];
+    const spokenLog = [];
+
+    await new Promise((resolve, reject) => {
+      frame.onload = () => resolve();
+      frame.onerror = (e) => reject(e);
+      frame.src = "../index.html";
+    });
+
+    const win = frame.contentWindow;
+    const doc = frame.contentDocument;
+
+    win.addEventListener("error", (ev) => {
+      uncaughtErrors.push(ev.message || String(ev.error));
+    });
+    win.addEventListener("unhandledrejection", (ev) => {
+      uncaughtErrors.push(String(ev.reason));
+    });
+
+    // Spy on speechSynthesis.speak so we can deterministically verify locked vs single-char vs unlocked TTS
+    if (win.speechSynthesis) {
+      const origCancel = win.speechSynthesis.cancel.bind(win.speechSynthesis);
+      win.speechSynthesis.speak = (utter) => {
+        spokenLog.push(utter && utter.text ? String(utter.text) : "");
+        if (utter && typeof utter.onstart === "function") {
+          setTimeout(() => utter.onstart(), 10);
+        }
+        if (utter && typeof utter.onend === "function") {
+          setTimeout(() => utter.onend(), 30);
+        }
+      };
+      win.speechSynthesis.cancel = () => {
+        try { origCancel(); } catch (_) {}
+      };
+    }
+
+    // Install deterministic mock MediaRecorder + getUserMedia (no Gemini Key, no STT) for AC-3 recording unlock test
+    class MockMediaRecorder {
+      constructor(stream) {
+        this.stream = stream;
+        this.state = "inactive";
+        this.mimeType = "audio/webm";
+        this.ondataavailable = null;
+        this.onstop = null;
+      }
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        if (this.state === "inactive") return;
+        this.state = "inactive";
+        if (typeof this.ondataavailable === "function") {
+          this.ondataavailable({ data: new win.Blob(["mock-audio"], { type: "audio/webm" }) });
+        }
+        if (typeof this.onstop === "function") {
+          this.onstop();
+        }
+      }
+    }
+    MockMediaRecorder.isTypeSupported = () => true;
+    win.MediaRecorder = MockMediaRecorder;
+    try {
+      if (!win.navigator.mediaDevices) {
+        Object.defineProperty(win.navigator, "mediaDevices", { value: {}, configurable: true });
+      }
+      win.navigator.mediaDevices.getUserMedia = async () => ({
+        getTracks: () => [{ stop() {} }],
+      });
+    } catch (_) {}
+    // Also stub AudioContext createMediaStreamSource if needed by wave meter
+    const OrigAudioCtx = win.AudioContext || win.webkitAudioContext;
+    if (OrigAudioCtx) {
+      const origProto = OrigAudioCtx.prototype;
+      const fakeSource = () => ({ connect() {} });
+      try {
+        origProto.createMediaStreamSource = fakeSource;
+      } catch (_) {}
+    }
+
+    // Wait for home shelf to finish loading lessons
+    await waitFor(() => doc.querySelector(".featured-card.subject-zhuyin"));
+
+    async function openLessonStory(subject) {
+      // Go home first if not on home screen
+      const homeScreen = doc.getElementById("homeScreen");
+      if (homeScreen && homeScreen.classList.contains("hidden")) {
+        doc.getElementById("homeBtn").click();
+        await waitFor(() => !doc.getElementById("homeScreen").classList.contains("hidden"));
+      }
+      const card = await waitFor(() => doc.querySelector(`.featured-card.subject-${subject}`));
+      card.click();
+      await waitFor(() => !doc.getElementById("coverScreen").classList.contains("hidden"));
+      doc.getElementById("startStoryBtn").click();
+      await waitFor(() => !doc.getElementById("storyScreen").classList.contains("hidden"));
+      await waitFor(() => doc.querySelectorAll("#sentencesList .sentence-card").length > 0);
+    }
+
+    const previewMode = params.get("preview");
+    if (previewMode === "locked" || previewMode === "unlocked") {
+      await openLessonStory("zhuyin");
+      if (previewMode === "unlocked") {
+        // Unlock all sentences on page 1 via praise button
+        while (doc.querySelector("#sentencesList .btn-praise")) {
+          doc.querySelector("#sentencesList .btn-praise").click();
+          await wait(60);
+        }
+      }
+      document.getElementById("zhuyinE2eOutput").textContent = JSON.stringify({
+        preview: previewMode,
+        viewport: `${vpWidth}x${vpHeight}`,
+      });
+    } else {
+      await runCheck("AC-1: zhuyin lesson starts locked with 🎤 first, 🔒 locked listen button, gentle toast (no '錯'), zero TTS", async () => {
+        await openLessonStory("zhuyin");
+        checkStoryLayoutAndButtons(win, doc, "zhuyin-locked");
+
+        const cards = Array.from(doc.querySelectorAll("#sentencesList .sentence-card"));
+        assert(cards.length >= 1, "expected at least 1 sentence card on zhuyin page 1");
+
+        const firstCard = cards[0];
+        const actionBtns = Array.from(firstCard.querySelectorAll(".sentence-actions button"));
+        assert(actionBtns.length >= 2, "expected at least 2 action buttons");
+        assert(
+          actionBtns[0].classList.contains("btn-record") && actionBtns[0].textContent.includes("換我念"),
+          `AC-1: first action button must be 🎤 換我念！, got "${actionBtns[0].textContent.trim()}"`
+        );
+        const listenBtn = firstCard.querySelector(".btn-listen");
+        assert(listenBtn && listenBtn.classList.contains("is-locked"), "AC-1: listen button must be locked initially");
+        assert(listenBtn.textContent.includes("先自己念一遍"), `AC-1: unexpected locked label "${listenBtn.textContent}"`);
+
+        spokenLog.length = 0;
+        listenBtn.click();
+        await wait(60);
+        assert(spokenLog.length === 0, `AC-1: clicking locked listen must NOT speak, got: ${JSON.stringify(spokenLog)}`);
+        const toast = doc.getElementById("toast");
+        assert(toast && !toast.classList.contains("hidden") && toast.textContent.length > 0, "AC-1: toast hint must appear");
+        assert(!toast.textContent.includes("錯"), `AC-1: toast must not contain '錯': ${toast.textContent}`);
+      });
+
+      await runCheck("AC-2: clicking single character (.zy-unit) while locked still speaks single-char help", async () => {
+        const firstCard = doc.querySelector("#sentencesList .sentence-card");
+        const zyUnit = firstCard.querySelector(".zy-unit");
+        assert(zyUnit, "expected .zy-unit inside zhuyin sentence");
+        spokenLog.length = 0;
+        zyUnit.click();
+        await wait(60);
+        assert(spokenLog.length >= 1, "AC-2: clicking .zy-unit while locked must trigger single-character TTS");
+      });
+
+      await runCheck("AC-4 (locked) & AC-3 (recording + praise unlock) & AC-4 (whole-page unlock)", async () => {
+        const wholeBtn = doc.getElementById("readWholePageBtn");
+        assert(wholeBtn.classList.contains("is-locked"), "AC-4: readWholePageBtn must be locked while sentences are locked");
+        spokenLog.length = 0;
+        wholeBtn.click();
+        await wait(60);
+        assert(spokenLog.length === 0, "AC-4: clicking locked readWholePageBtn must NOT speak");
+        const toast = doc.getElementById("toast");
+        assert(!toast.textContent.includes("錯"), `AC-4: toast must not contain '錯': ${toast.textContent}`);
+
+        // Unlock sentence 1 via recording (start -> stop, no Gemini key / no STT)
+        let card0 = doc.querySelectorAll("#sentencesList .sentence-card")[0];
+        const recBtn = card0.querySelector(".btn-record");
+        recBtn.click();
+        await wait(80);
+        // Stop recording by clicking again
+        card0.querySelector(".btn-record").click();
+        await waitFor(() => {
+          const c = doc.querySelectorAll("#sentencesList .sentence-card")[0];
+          const lb = c && c.querySelector(".btn-listen");
+          return lb && !lb.classList.contains("is-locked");
+        });
+
+        card0 = doc.querySelectorAll("#sentencesList .sentence-card")[0];
+        const unlockedListen = card0.querySelector(".btn-listen");
+        assert(unlockedListen.textContent.includes("聽老師念"), "AC-3: recording must unlock 🔊 聽老師念");
+        spokenLog.length = 0;
+        unlockedListen.click();
+        await wait(80);
+        assert(spokenLog.length >= 1, "AC-3: unlocked 🔊 聽老師念 must speak sentence");
+
+        // Unlock remaining sentences via parent praise button "念得超棒 ⭐"
+        let safety = 0;
+        while (doc.querySelector("#sentencesList .btn-praise") && safety < 10) {
+          doc.querySelector("#sentencesList .btn-praise").click();
+          await wait(60);
+          safety++;
+        }
+
+        await waitFor(() => !doc.getElementById("readWholePageBtn").classList.contains("is-locked"));
+        const unlockedWhole = doc.getElementById("readWholePageBtn");
+        assert(unlockedWhole.textContent.includes("老師念整頁"), "AC-4: readWholePageBtn must unlock once all sentences unlocked");
+        spokenLog.length = 0;
+        unlockedWhole.click();
+        await wait(120);
+        assert(spokenLog.length >= 1, "AC-4: unlocked readWholePageBtn must read page aloud");
+
+        checkStoryLayoutAndButtons(win, doc, "zhuyin-unlocked");
+      });
+
+      await runCheck("AC-6: page navigation preserves unlocked state when flipping to page 2 and returning to page 1", async () => {
+        doc.getElementById("nextPageBtn").click();
+        await wait(100);
+        doc.getElementById("prevPageBtn").click();
+        await wait(100);
+
+        const cards = Array.from(doc.querySelectorAll("#sentencesList .sentence-card"));
+        assert(cards.length >= 1, "page 1 cards should re-render");
+        for (const c of cards) {
+          const lb = c.querySelector(".btn-listen");
+          assert(lb && !lb.classList.contains("is-locked"), "AC-6: previously unlocked sentences must stay unlocked");
+        }
+        assert(!doc.getElementById("readWholePageBtn").classList.contains("is-locked"), "AC-6: whole-page button must stay unlocked");
+      });
+
+      await runCheck("AC-5: math and story lessons are NEVER locked and retain original button order", async () => {
+        for (const subj of ["math", "story"]) {
+          await openLessonStory(subj);
+          checkStoryLayoutAndButtons(win, doc, `${subj}-lesson`);
+
+          const wholeBtn = doc.getElementById("readWholePageBtn");
+          assert(!wholeBtn.classList.contains("is-locked"), `AC-5: ${subj} readWholePageBtn must NOT be locked`);
+
+          const firstCard = doc.querySelector("#sentencesList .sentence-card");
+          const firstBtn = firstCard.querySelector(".sentence-actions button");
+          const listenBtn = firstCard.querySelector(".btn-listen");
+          assert(listenBtn && !listenBtn.classList.contains("is-locked"), `AC-5: ${subj} listenBtn must NOT be locked`);
+          assert(firstBtn === listenBtn, `AC-5: ${subj} must keep 🔊 聽老師念 as first button`);
+
+          spokenLog.length = 0;
+          listenBtn.click();
+          await wait(60);
+          assert(spokenLog.length >= 1, `AC-5: ${subj} listenBtn must speak directly`);
+        }
+      });
+
+      await runCheck("Zero uncaught JS errors across entire zhuyin self-read E2E run", async () => {
+        assert(uncaughtErrors.length === 0, `Uncaught errors: ${uncaughtErrors.join(" | ")}`);
+      });
+
+      const passed = checks.filter((c) => c.passed).length;
+      const failed = checks.length - passed;
+      document.getElementById("zhuyinE2eOutput").textContent = JSON.stringify(
+        { viewport: `${vpWidth}x${vpHeight}`, total: checks.length, passed, failed, checks },
+        null,
+        2
+      );
+    }
+  </script>
+</body>
+</html>

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """
-Issue #23 Automated 1024x768 Headless Chrome E2E Runner for Math Practice UI.
-Verifies:
-  - Mode registration & recommended level selection
-  - Full 5-question round + retry 2 times then reveal & mark wrong
-  - Zero getUserMedia / MediaRecorder / SpeechRecognition calls
-  - AudreyProgress star persistence & play-again flow
-  - All 8 question types visual rendering
-  - 1024x768 layout (zero horizontal overflow & touch targets >= 48px)
+Issue #58 Automated Headless Chrome E2E Runner for Math Practice UI (L1~L7 & Ten-Frame).
+Verifies at BOTH 1024x768 (tablet landscape) and 390x844 (mobile portrait):
+  - Dynamic L1~L7 level selection menu (no hardcoded cap 5)
+  - Full 5-question round + retry 2 times then reveal + zero forbidden "錯"
+  - All 4 new ten-frame manipulatives (pack-ten / ten-plus / make-ten / bridge-ten)
+  - Mid-animation direct-answer race condition guard
+  - L3/L4 sealed ten-frame default + "👀 打開盒子數數看" toggle
+  - All 12 question types visual rendering (incl. L7 SVG clock)
+  - Zero getUserMedia / MediaRecorder / SpeechRecognition calls & 0 console errors
+  - Zero horizontal overflow & touch targets >= 48px
   - Optional screenshots via --screenshot-dir
 """
 
@@ -25,6 +27,7 @@ import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+VIEWPORTS = [(1024, 768, "tablet"), (390, 844, "mobile")]
 
 
 def find_browser():
@@ -56,7 +59,7 @@ def start_static_server():
     return server, port
 
 
-def run_chrome_dump_dom(browser, url, budget_ms=10000):
+def run_chrome_dump_dom(browser, url, width, height, budget_ms=16000):
     cmd = [
         browser,
         "--headless=new",
@@ -64,7 +67,7 @@ def run_chrome_dump_dom(browser, url, budget_ms=10000):
         "--disable-gpu",
         "--no-first-run",
         "--no-default-browser-check",
-        "--window-size=1024,768",
+        f"--window-size={width},{height}",
         f"--virtual-time-budget={budget_ms}",
         "--dump-dom",
         url,
@@ -75,14 +78,14 @@ def run_chrome_dump_dom(browser, url, budget_ms=10000):
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=40,
+        timeout=50,
     )
     if res.returncode != 0 and "<html" not in res.stdout.lower():
         raise RuntimeError(f"Chrome failed (rc={res.returncode}): {res.stderr[:400]}")
     return res.stdout
 
 
-def capture_screenshot(browser, url, out_path, budget_ms=6000):
+def capture_screenshot(browser, url, out_path, width, height, budget_ms=7000):
     out_file = Path(out_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
@@ -92,13 +95,13 @@ def capture_screenshot(browser, url, out_path, budget_ms=6000):
         "--disable-gpu",
         "--no-first-run",
         "--no-default-browser-check",
-        "--window-size=1024,768",
+        f"--window-size={width},{height}",
         "--hide-scrollbars",
         f"--virtual-time-budget={budget_ms}",
         f"--screenshot={str(out_file)}",
         url,
     ]
-    subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    subprocess.run(cmd, capture_output=True, text=True, timeout=35)
     if not out_file.exists() or out_file.stat().st_size == 0:
         raise RuntimeError(f"Failed to capture screenshot: {out_file}")
 
@@ -106,33 +109,46 @@ def capture_screenshot(browser, url, out_path, budget_ms=6000):
 def run_suite(screenshot_dir=None):
     browser = find_browser()
     server, port = start_static_server()
+    any_failed = False
     try:
-        url = f"http://127.0.0.1:{port}/tests/e2e_math_ui.html"
-        dom = run_chrome_dump_dom(browser, url, budget_ms=10000)
-        match = re.search(
-            r'<pre[^>]*id="mathE2eOutput"[^>]*>(.*?)</pre>',
-            dom,
-            re.DOTALL | re.IGNORECASE,
-        )
-        if not match:
-            raise RuntimeError("Element #mathE2eOutput not found in dumped DOM")
-        summary = json.loads(html.unescape(match.group(1)).strip())
+        base_url = f"http://127.0.0.1:{port}/tests/e2e_math_ui.html"
+        for width, height, label in VIEWPORTS:
+            url = f"{base_url}?width={width}&height={height}"
+            dom = run_chrome_dump_dom(browser, url, width, height, budget_ms=16000)
+            match = re.search(
+                r'<pre[^>]*id="mathE2eOutput"[^>]*>(.*?)</pre>',
+                dom,
+                re.DOTALL | re.IGNORECASE,
+            )
+            if not match:
+                raise RuntimeError(f"Element #mathE2eOutput not found for {width}x{height}")
+            summary = json.loads(html.unescape(match.group(1)).strip())
 
-        print(f"=== Math UI 1024x768 E2E ({summary['passed']}/{summary['total']} passed) ===")
-        for item in summary["checks"]:
-            status = "PASS" if item["passed"] else "FAIL"
-            extra = f" -> {item.get('error')}" if not item["passed"] else ""
-            print(f"  [{status}] {item['name']}{extra}")
-        if summary["failed"] > 0:
+            print(
+                f"=== Math UI {width}x{height} ({label}) E2E ({summary['passed']}/{summary['total']} passed) ==="
+            )
+            for item in summary["checks"]:
+                status = "PASS" if item["passed"] else "FAIL"
+                extra = f" -> {item.get('error')}" if not item["passed"] else ""
+                print(f"  [{status}] {item['name']}{extra}")
+            if summary["failed"] > 0:
+                any_failed = True
+
+        if any_failed:
             return 1
 
         if screenshot_dir:
             sdir = Path(screenshot_dir)
-            level_shot = sdir / "math_level_select_1024x768.png"
-            quiz_shot = sdir / "math_quiz_1024x768.png"
-            capture_screenshot(browser, f"{url}?preview=level", level_shot, budget_ms=6000)
-            capture_screenshot(browser, f"{url}?preview=quiz", quiz_shot, budget_ms=6000)
-            print(f"[OK] Saved screenshots:\n  - {level_shot}\n  - {quiz_shot}")
+            shots = [
+                ("math_level_select_1024x768.png", f"{base_url}?width=1024&height=768&preview=level", 1024, 768),
+                ("math_l5_bridge_1024x768.png", f"{base_url}?width=1024&height=768&preview=l5", 1024, 768),
+                ("math_l2_mobile_390x844.png", f"{base_url}?width=390&height=844&preview=l2", 390, 844),
+            ]
+            print("[OK] Saving screenshots:")
+            for fname, surl, w, h in shots:
+                out = sdir / fname
+                capture_screenshot(browser, surl, out, w, h, budget_ms=7000)
+                print(f"  - {out}")
 
         print("ALL MATH UI E2E TESTS PASSED!")
         return 0
@@ -141,8 +157,8 @@ def run_suite(screenshot_dir=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run Math UI 1024x768 E2E tests")
-    parser.add_argument("--screenshot-dir", default=None, help="Directory to save screenshot")
+    parser = argparse.ArgumentParser(description="Run Math UI L1~L7 E2E tests (1024x768 & 390x844)")
+    parser.add_argument("--screenshot-dir", default=None, help="Directory to save screenshots")
     args = parser.parse_args()
     sys.exit(run_suite(screenshot_dir=args.screenshot_dir))
 
