@@ -243,7 +243,7 @@ function createPlaceValueMergeCard(ones, target, { initialMerged = false, testId
 /* ========================================================
    New Interactive Ten-Frame Manipulative A: pack-ten
    ======================================================== */
-function renderPackTen(container, question, schedule) {
+function renderPackTen(container, question, schedule, clearScheduled) {
   const pt = question.packTen || {};
   const emoji = pt.emoji || question.item?.emoji || "🍓";
   const unit = pt.unit || question.item?.unit || "顆";
@@ -256,6 +256,7 @@ function renderPackTen(container, question, schedule) {
   let packedBoxes = 0; // how many boxes have been sealed (0..totalBoxes)
   let currentBoxFilled = 0; // 0..9 in currently open ten-frame
   let isAnimating = false;
+  let isSolved = false;
 
   const root = document.createElement("div");
   root.className = "math-tf-manipulative math-pack-ten";
@@ -436,6 +437,7 @@ function renderPackTen(container, question, schedule) {
   }
 
   function completeCurrentBoxSeal({ speak = true } = {}) {
+    if (isSolved || isAllSealed()) return;
     packedBoxes += 1;
     currentBoxFilled = 0;
     playSealBoxSfx();
@@ -448,13 +450,14 @@ function renderPackTen(container, question, schedule) {
   }
 
   function addOneItem() {
-    if (isAnimating || isAllSealed()) return;
+    if (isSolved || isAnimating || isAllSealed()) return;
     currentBoxFilled += 1;
     playPopSfx(currentBoxFilled - 1);
     if (currentBoxFilled >= 10) {
       isAnimating = true;
       refreshUI();
       schedule(() => {
+        if (isSolved || isAllSealed()) return;
         isAnimating = false;
         completeCurrentBoxSeal({ speak: true });
       }, 180);
@@ -464,16 +467,18 @@ function renderPackTen(container, question, schedule) {
   }
 
   packBtn.addEventListener("click", () => {
-    if (isAnimating || isAllSealed()) return;
+    if (isSolved || isAnimating || isAllSealed()) return;
     isAnimating = true;
     const needed = 10 - currentBoxFilled;
     for (let step = 1; step <= needed; step++) {
       schedule(() => {
+        if (isSolved || isAllSealed()) return;
         currentBoxFilled += 1;
         playPopSfx(currentBoxFilled - 1);
         refreshUI();
         if (currentBoxFilled >= 10) {
           schedule(() => {
+            if (isSolved || isAllSealed()) return;
             isAnimating = false;
             completeCurrentBoxSeal({ speak: true });
           }, 160);
@@ -485,29 +490,28 @@ function renderPackTen(container, question, schedule) {
   refreshUI();
   container.appendChild(root);
 
+  function markSolved({ triggerMergeAnim = false } = {}) {
+    isSolved = true;
+    isAnimating = false;
+    clearScheduled();
+    if (!isAllSealed()) {
+      packedBoxes = totalBoxes;
+      currentBoxFilled = 0;
+      refreshUI({ triggerMergeAnim });
+    }
+    banner.textContent = pt.mergedEquation || (isTwenty ? "10 + 10 = 20" : `10 + ${ones} = ${target}`);
+    banner.classList.add("is-solved");
+  }
+
   return {
     onCorrect() {
-      isAnimating = false;
-      if (!isAllSealed()) {
-        packedBoxes = totalBoxes;
-        currentBoxFilled = 0;
-        refreshUI({ triggerMergeAnim: true });
-      }
-      banner.textContent = pt.mergedEquation || (isTwenty ? "10 + 10 = 20" : `10 + ${ones} = ${target}`);
-      banner.classList.add("is-solved");
+      markSolved({ triggerMergeAnim: true });
     },
     revealAnswer() {
-      isAnimating = false;
-      if (!isAllSealed()) {
-        packedBoxes = totalBoxes;
-        currentBoxFilled = 0;
-        refreshUI({ triggerMergeAnim: false });
-      }
-      banner.textContent = pt.mergedEquation || (isTwenty ? "10 + 10 = 20" : `10 + ${ones} = ${target}`);
-      banner.classList.add("is-solved");
+      markSolved({ triggerMergeAnim: false });
     },
     onWrongAttempt() {
-      if (!isAllSealed()) {
+      if (!isSolved && !isAllSealed()) {
         nudgeButton(packBtn);
       }
     },
@@ -517,7 +521,7 @@ function renderPackTen(container, question, schedule) {
 /* ========================================================
    New Interactive Ten-Frame Manipulative B: ten-plus
    ======================================================== */
-function renderTenPlus(container, question, schedule) {
+function renderTenPlus(container, question, schedule, clearScheduled) {
   const tp = question.tenPlus || {};
   const emoji = tp.emoji || question.item?.emoji || "🍎";
   const unit = tp.unit || question.item?.unit || "顆";
@@ -530,6 +534,7 @@ function renderTenPlus(container, question, schedule) {
   let isSwapped = false;
   let isSwapping = false;
   let isPeeking = false;
+  let isSolved = false;
 
   const root = document.createElement("div");
   root.className = "math-tf-manipulative math-ten-plus";
@@ -676,6 +681,7 @@ function renderTenPlus(container, question, schedule) {
       if (tp.swapSpeech) speakMathText(tp.swapSpeech);
 
       schedule(() => {
+        if (isSolved) return;
         isSwapped = true;
         renderStage();
         stage.classList.remove("is-swapping");
@@ -693,6 +699,7 @@ function renderTenPlus(container, question, schedule) {
         mergeSlot.appendChild(pv);
         mergeSlot.classList.remove("hidden");
         schedule(() => {
+          if (isSolved) return;
           pv.classList.add("is-merged");
           isSwapping = false;
         }, 200);
@@ -705,6 +712,14 @@ function renderTenPlus(container, question, schedule) {
   container.appendChild(root);
 
   function markSolved(ansVal) {
+    isSolved = true;
+    isSwapping = false;
+    isPeeking = false;
+    clearScheduled();
+    stage.classList.remove("is-swapping");
+    sealedBoxes.forEach((b) => b.classList.remove("is-peeking"));
+    peekBtn.classList.remove("is-active");
+    peekBtn.textContent = "👀 偷看盒子裡";
     const baseEq = isSwapped && tp.swappedEquation ? tp.swappedEquation : question.equation || "";
     banner.textContent = baseEq.includes("?") ? baseEq.replace("?", String(ansVal)) : `${baseEq} ${ansVal}`;
     banner.classList.add("is-solved");
@@ -829,7 +844,7 @@ function renderMakeTen(container, question, schedule) {
 /* ========================================================
    New Interactive Ten-Frame Manipulative D: bridge-ten
    ======================================================== */
-function renderBridgeTen(container, question, schedule) {
+function renderBridgeTen(container, question, schedule, clearScheduled) {
   const bt = question.bridgeTen || {};
   const emoji = bt.emoji || question.item?.emoji || "🍊";
   const unit = bt.unit || question.item?.unit || "顆";
@@ -843,6 +858,7 @@ function renderBridgeTen(container, question, schedule) {
   let movedCount = 0; // 0..needToTen
   let isAnimating = false;
   let isSealed = false;
+  let isSolved = false;
 
   const root = document.createElement("div");
   root.className = "math-tf-manipulative math-bridge-ten";
@@ -965,7 +981,7 @@ function renderBridgeTen(container, question, schedule) {
   }
 
   function finishBridgeSeal({ speak = true } = {}) {
-    if (isSealed) return;
+    if (isSolved || isSealed) return;
     movedCount = needToTen;
     isSealed = true;
     playSealBoxSfx();
@@ -976,13 +992,14 @@ function renderBridgeTen(container, question, schedule) {
   }
 
   function moveOneItem() {
-    if (isAnimating || isSealed || movedCount >= needToTen) return;
+    if (isSolved || isAnimating || isSealed || movedCount >= needToTen) return;
     movedCount += 1;
     playMagicShiftSfx();
     if (movedCount >= needToTen) {
       isAnimating = true;
       refreshBridgeUI();
       schedule(() => {
+        if (isSolved || isSealed) return;
         isAnimating = false;
         finishBridgeSeal({ speak: true });
       }, 200);
@@ -992,16 +1009,18 @@ function renderBridgeTen(container, question, schedule) {
   }
 
   bridgeBtn.addEventListener("click", () => {
-    if (isAnimating || isSealed) return;
+    if (isSolved || isAnimating || isSealed) return;
     isAnimating = true;
     const stepsLeft = needToTen - movedCount;
     for (let s = 1; s <= stepsLeft; s++) {
       schedule(() => {
+        if (isSolved || isSealed) return;
         movedCount += 1;
         playMagicShiftSfx();
         refreshBridgeUI();
         if (movedCount >= needToTen) {
           schedule(() => {
+            if (isSolved || isSealed) return;
             isAnimating = false;
             finishBridgeSeal({ speak: true });
           }, 180);
@@ -1014,7 +1033,9 @@ function renderBridgeTen(container, question, schedule) {
   container.appendChild(root);
 
   function markSolved(ansVal) {
+    isSolved = true;
     isAnimating = false;
+    clearScheduled();
     if (!isSealed) {
       movedCount = needToTen;
       isSealed = true;
@@ -1134,19 +1155,23 @@ export function renderQuestionVisuals(container, question) {
     return id;
   }
 
-  function destroy() {
-    destroyed = true;
+  function clearScheduled() {
     timers.forEach((id) => clearTimeout(id));
     timers.clear();
   }
 
+  function destroy() {
+    destroyed = true;
+    clearScheduled();
+  }
+
   // New Ten-Frame Manipulatives (F3 / Issue #57)
   if (question.type === "pack-ten") {
-    const api = renderPackTen(container, question, schedule);
+    const api = renderPackTen(container, question, schedule, clearScheduled);
     return { ...api, destroy };
   }
   if (question.type === "ten-plus") {
-    const api = renderTenPlus(container, question, schedule);
+    const api = renderTenPlus(container, question, schedule, clearScheduled);
     return { ...api, destroy };
   }
   if (question.type === "make-ten") {
@@ -1154,7 +1179,7 @@ export function renderQuestionVisuals(container, question) {
     return { ...api, destroy };
   }
   if (question.type === "bridge-ten") {
-    const api = renderBridgeTen(container, question, schedule);
+    const api = renderBridgeTen(container, question, schedule, clearScheduled);
     return { ...api, destroy };
   }
 
