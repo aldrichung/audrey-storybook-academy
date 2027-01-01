@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2026-12-31T12:17:00+08:00",
+  "updatedAt": "2027-01-01T12:07:00+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -637,6 +637,46 @@
       ],
       "coverImage": "lessons/2026-12-31-math-dingdong-sushi-shop/assets/page1.jpg",
       "dataFile": "lessons/2026-12-31-math-dingdong-sushi-shop/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2027-01-01-zhuyin-nana-donut-truck",
+      "date": "2027-01-01",
+      "subject": "zhuyin",
+      "title": "小倉鼠娜娜的甜甜圈餐車",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🐹 ㄅㄆㄇ注音課",
+      "theme": "粉彩甜甜圈小餐車",
+      "mainCharacter": "小倉鼠娜娜",
+      "setting": "停在向日葵草坡旁的粉彩木頭甜甜圈餐車",
+      "focusTags": [
+        "ㄊ",
+        "ㄋ",
+        "ㄌ",
+        "點數 19"
+      ],
+      "coverImage": "lessons/2027-01-01-zhuyin-nana-donut-truck/assets/page1.jpg",
+      "dataFile": "lessons/2027-01-01-zhuyin-nana-donut-truck/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2027-01-01-math-caicai-kite-festival",
+      "date": "2027-01-01",
+      "subject": "math",
+      "title": "小鸚鵡彩彩的彩虹風箏節",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🦜 趣味數學課",
+      "theme": "彩虹風箏節草坪",
+      "mainCharacter": "小鸚鵡彩彩",
+      "setting": "藍天微風與綠草如茵山丘上的粉彩彩虹風箏草坪",
+      "focusTags": [
+        "空間位置",
+        "加法 13+6",
+        "減法 18-4",
+        "ABC規律"
+      ],
+      "coverImage": "lessons/2027-01-01-math-caicai-kite-festival/assets/page1.jpg",
+      "dataFile": "lessons/2027-01-01-math-caicai-kite-festival/lesson.json",
       "pageCount": 4
     }
   ]
