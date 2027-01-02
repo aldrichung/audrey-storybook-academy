@@ -1,6 +1,6 @@
 {
   "academyTitle": "Audrey繪本學堂",
-  "updatedAt": "2027-01-01T12:07:00+08:00",
+  "updatedAt": "2027-01-02T12:08:00+08:00",
   "lessons": [
     {
       "id": "2026-12-17-zhuyin-bobo-snack",
@@ -677,6 +677,46 @@
       ],
       "coverImage": "lessons/2027-01-01-math-caicai-kite-festival/assets/page1.jpg",
       "dataFile": "lessons/2027-01-01-math-caicai-kite-festival/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2027-01-02-zhuyin-youyou-juice-bar",
+      "date": "2027-01-02",
+      "subject": "zhuyin",
+      "title": "小樹懶悠悠的森林果汁吧",
+      "subtitle": "5～6 歲專屬・ㄅㄆㄇ注音繪本",
+      "badge": "🦥 ㄅㄆㄇ注音課",
+      "theme": "樹頂陽光果汁吧",
+      "mainCharacter": "小樹懶悠悠",
+      "setting": "掛著小花串燈的陽光樹頂木頭果汁吧",
+      "focusTags": [
+        "ㄍ",
+        "ㄎ",
+        "ㄏ",
+        "點數 20"
+      ],
+      "coverImage": "lessons/2027-01-02-zhuyin-youyou-juice-bar/assets/page1.jpg",
+      "dataFile": "lessons/2027-01-02-zhuyin-youyou-juice-bar/lesson.json",
+      "pageCount": 4
+    },
+    {
+      "id": "2027-01-02-math-taotao-origami-studio",
+      "date": "2027-01-02",
+      "subject": "math",
+      "title": "小猴子桃桃的彩虹摺紙屋",
+      "subtitle": "5～6 歲專屬・趣味數學繪本",
+      "badge": "🐵 趣味數學課",
+      "theme": "彩虹摺紙小工坊",
+      "mainCharacter": "小猴子桃桃",
+      "setting": "陽光灑落木桌與繽紛色紙架的彩虹摺紙工坊",
+      "focusTags": [
+        "整點時鐘",
+        "加法 15+3",
+        "減法 17-5",
+        "數量比少"
+      ],
+      "coverImage": "lessons/2027-01-02-math-taotao-origami-studio/assets/page1.jpg",
+      "dataFile": "lessons/2027-01-02-math-taotao-origami-studio/lesson.json",
       "pageCount": 4
     }
   ]
